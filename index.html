@@ -89,12 +89,6 @@
       user-select: none;
     }
 
-    .brand-logo {
-      width: 36px;
-      height: 36px;
-      flex-shrink: 0;
-    }
-
     .brand-title {
       font-family: var(--font-display);
       font-size: 13px;
@@ -706,6 +700,12 @@
       height: 128px;
     }
 
+    .map-reticle.tall {
+      border-radius: 8px;
+      width: 58px;
+      height: 162px;
+    }
+
 
 
     .map-fetch-btn {
@@ -1028,6 +1028,42 @@
       color: var(--text-secondary);
     }
 
+    .size-pills-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+
+    .size-pill-btn {
+      background: #121216;
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      border-radius: var(--radius-pill);
+      padding: 5px 10px;
+      font-size: 11px;
+      font-family: inherit;
+      font-variant-numeric: tabular-nums;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .size-pill-btn:hover {
+      border-color: var(--border-strong);
+      color: var(--text-primary);
+    }
+
+    .size-pill-btn.active {
+      background: #f5f5f7;
+      color: #09090b;
+      border-color: #f5f5f7;
+      font-weight: 600;
+    }
+
+    .step1-ring-box {
+      margin-top: 14px;
+    }
+
     /* Toggle row */
     .toggle-row {
       display: flex;
@@ -1313,13 +1349,6 @@
     <!-- Top Header -->
     <header class="topbar">
       <div class="brand">
-        <!-- Organic topographic contour logo -->
-        <svg class="brand-logo" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <path d="M32 6C44 5 55 15 57 27C59 39 51 54 38 57C25 60 11 53 8 40C5 27 11 14 21 9C25 7 28 6 32 6Z" stroke="#6d6d78" stroke-width="1.1"/>
-          <path d="M31 12C41 11 49 18 51 28C53 38 46 49 36 51C26 53 16 47 14 37C12 27 17 17 24 14C27 12.5 29 12 31 12Z" stroke="#9d9da8" stroke-width="1.1"/>
-          <path d="M32 18C39 18 44 23 45 30C46 37 41 44 34 45C27 46 20 41 19 34C18 27 23 20 28 18.8C29.5 18.3 31 18 32 18Z" stroke="#d4d4dc" stroke-width="1.2"/>
-          <path d="M32 24C36 24 39 27 39.5 31.5C40 36 37 39.5 32.5 40C28 40.5 24.5 37.5 24 33C23.5 28.5 27 24 32 24Z" stroke="#ffffff" stroke-width="1.3"/>
-        </svg>
         <div class="brand-title">КАРТА<br/>ПАМЯТИ</div>
       </div>
 
@@ -1380,11 +1409,35 @@
         <div class="step-content">
           <!-- STEP 1: FORMA -->
           <div class="step-panel active" id="step-1">
-            <div class="cat-title">Кулоны и жетоны</div>
+            <div class="cat-title">Кулоны с ушком</div>
             <div class="model-grid" id="grid-pendants"></div>
 
-            <div class="cat-title">Кольца и печатки</div>
+            <div class="cat-title">Блоки (сквозной канал)</div>
+            <div class="model-grid" id="grid-blocks"></div>
+
+            <div class="cat-title">Жетоны с отверстием</div>
+            <div class="model-grid" id="grid-pierced"></div>
+
+            <div class="cat-title">Печатки (единый рельеф)</div>
+            <div class="model-grid" id="grid-flow-signets"></div>
+
+            <div class="cat-title">Кольца и классические печатки</div>
             <div class="model-grid" id="grid-rings"></div>
+
+            <div class="control-group step1-ring-box" id="step1-ring-box" style="display: none;">
+              <div class="control-group-title">
+                <span>Размер кольца</span>
+                <span class="city-badge" id="step1-ring-meta">окр. 58.1 мм · US 8.5</span>
+              </div>
+              <div class="size-pills-row" id="ring-size-pills-s1"></div>
+              <div class="slider-row">
+                <div class="slider-header">
+                  <span class="slider-label">Внутренний диаметр (RU)</span>
+                  <span class="slider-val" id="val-ring-size-s1">18.5 мм</span>
+                </div>
+                <input type="range" id="rng-ring-size-s1" min="15.0" max="24.0" step="0.5" value="18.5" />
+              </div>
+            </div>
           </div>
 
           <!-- STEP 2: RELIEF MAP -->
@@ -1589,14 +1642,92 @@
               </div>
             </div>
 
-            <div class="control-group" id="ring-size-group" style="display: none;">
-              <div class="control-group-title"><span>Размер кольца</span></div>
+            <div class="control-group" id="block-controls-group" style="display: none;">
+              <div class="control-group-title">
+                <span>Параметры блока</span>
+                <button class="mini-reset-link" id="btn-reset-block">По умолчанию</button>
+              </div>
               <div class="slider-row">
                 <div class="slider-header">
-                  <span class="slider-label">Внутренний диаметр</span>
+                  <div>
+                    <div class="slider-label">Глубина блока</div>
+                    <div class="slider-hint">Толщина металлического бруска без учёта гор</div>
+                  </div>
+                  <span class="slider-val" id="val-block-depth">5.2 мм</span>
+                </div>
+                <input type="range" id="rng-block-depth" min="4.0" max="7.5" step="0.2" value="5.2" />
+              </div>
+            </div>
+
+            <div class="control-group" id="hole-controls-group" style="display: none;">
+              <div class="control-group-title">
+                <span>Отверстие и зона рельефа</span>
+                <button class="mini-reset-link" id="btn-reset-hole">По умолчанию</button>
+              </div>
+              <div class="slider-row">
+                <div class="slider-header">
+                  <div>
+                    <div class="slider-label">Диаметр отверстия</div>
+                    <div class="slider-hint">Под цепочку, кожаный шнурок или паракорд</div>
+                  </div>
+                  <span class="slider-val" id="val-hole-diam">3.6 мм</span>
+                </div>
+                <input type="range" id="rng-hole-diam" min="2.2" max="4.8" step="0.2" value="3.6" />
+              </div>
+              <div class="slider-row">
+                <div class="slider-header">
+                  <div>
+                    <div class="slider-label">Зона ландшафта</div>
+                    <div class="slider-hint">Остальная верхняя часть — ровная площадка вокруг отверстия</div>
+                  </div>
+                  <span class="slider-val" id="val-hole-relief">82%</span>
+                </div>
+                <input type="range" id="rng-hole-relief" min="75" max="86" step="1" value="82" />
+              </div>
+            </div>
+
+            <div class="control-group" id="ring-size-group" style="display: none;">
+              <div class="control-group-title">
+                <span>Параметры кольца</span>
+                <span class="city-badge" id="step3-ring-meta">окр. 58.1 мм · US 8.5</span>
+              </div>
+              <div class="size-pills-row" id="ring-size-pills-s3"></div>
+              <div class="slider-row">
+                <div class="slider-header">
+                  <span class="slider-label">Размер (внутренний диаметр)</span>
                   <span class="slider-val" id="val-ring-size">18.5 мм</span>
                 </div>
-                <input type="range" id="rng-ring-size" min="15.5" max="22.5" step="0.5" value="18.5" />
+                <input type="range" id="rng-ring-size" min="15.0" max="24.0" step="0.5" value="18.5" />
+              </div>
+              <div class="slider-row" id="row-ring-thickness">
+                <div class="slider-header">
+                  <div>
+                    <div class="slider-label">Толщина шинки</div>
+                    <div class="slider-hint">Равномерная толщина стенки кольца</div>
+                  </div>
+                  <span class="slider-val" id="val-ring-thick">1.9 мм</span>
+                </div>
+                <input type="range" id="rng-ring-thick" min="1.5" max="3.0" step="0.1" value="1.9" />
+              </div>
+              <div class="slider-row" id="row-ring-width">
+                <div class="slider-header">
+                  <div>
+                    <div class="slider-label">Ширина шинки</div>
+                    <div class="slider-hint">Ширина ободка кольца вдоль пальца</div>
+                  </div>
+                  <span class="slider-val" id="val-ring-width">4.2 мм</span>
+                </div>
+                <input type="range" id="rng-ring-width" min="2.5" max="10.0" step="0.5" value="4.2" />
+              </div>
+              <div class="slider-row" id="row-shoulder-wrap" style="display: none;">
+                <div class="slider-header">
+                  <div>
+                    <div class="slider-label">Переход рельефа в кольцо</div>
+                    <div class="slider-hint">Насколько далеко ландшафт заходит на плечи шинки</div>
+                  </div>
+                  <span class="slider-val" id="val-shoulder-wrap">47°</span>
+                </div>
+                <input type="range" id="rng-shoulder-wrap" min="34" max="62" step="1" value="47" />
               </div>
             </div>
 
@@ -1717,19 +1848,45 @@
     // 1. CATALOG OF MODELS (pre-designated relief planes!)
     // =========================================================================
     const MODELS = [
-      // Pendants & Tags
+      // Pendants with bail
       { id: 'circle_20', category: 'pendant', type: 'circle', name: 'КРУГ', sizeLabel: '20 ММ', radius: 10.0, thickness: 2.3, hasBail: true, reticle: 'circle' },
       { id: 'circle_25', category: 'pendant', type: 'circle', name: 'КРУГ', sizeLabel: '25 ММ', radius: 12.5, thickness: 2.5, hasBail: true, reticle: 'circle' },
       { id: 'circle_30', category: 'pendant', type: 'circle', name: 'КРУГ', sizeLabel: '30 ММ', radius: 15.0, thickness: 2.8, hasBail: true, reticle: 'circle' },
       { id: 'dogtag',    category: 'pendant', type: 'roundedRect', name: 'ЖЕТОН', sizeLabel: '20×34 ММ', hw: 10.0, hh: 17.0, cr: 4.5, thickness: 2.4, hasBail: true, reticle: 'rect' },
       { id: 'square_22', category: 'pendant', type: 'roundedRect', name: 'КВАДРАТ', sizeLabel: '22 ММ', hw: 11.0, hh: 11.0, cr: 3.2, thickness: 2.5, hasBail: true, reticle: 'square' },
       { id: 'hex_24',    category: 'pendant', type: 'hex', name: 'ГЕКСАГОН', sizeLabel: '24 ММ', radius: 12.0, thickness: 2.5, hasBail: true, reticle: 'circle' },
-      // Rings & Signets
-      { id: 'signet_circle', category: 'ring', type: 'signetCircle', name: 'ПЕЧАТКА', sizeLabel: 'КРУГ 14 ММ', faceR: 7.2, reticle: 'circle' },
-      { id: 'signet_oval',   category: 'ring', type: 'signetOval',   name: 'ПЕЧАТКА', sizeLabel: 'ОВАЛ 13×16', faceRx: 6.5, faceRy: 8.2, reticle: 'oval' },
-      { id: 'signet_rect',   category: 'ring', type: 'signetRect',   name: 'ПЕЧАТКА', sizeLabel: 'ПРЯМОУГ.', faceHw: 6.4, faceHh: 7.8, faceCr: 2.2, reticle: 'rect' },
-      { id: 'band_ring',     category: 'ring', type: 'bandRing',     name: 'КОЛЬЦО',  sizeLabel: 'ОБОДОК 8 ММ', bandW: 8.0, bandT: 2.0, reticle: 'rect' }
+      // Military-style pierced tags (through-hole directly inside tag, ~80-85% landscape)
+      { id: 'dogtag_hole',    category: 'pierced', type: 'roundedRect', name: 'ЖЕТОН',   sizeLabel: '20×34 · ОТВ.', hw: 10.0, hh: 17.0, cr: 4.5, thickness: 2.4, hasBail: false, hasHole: true, holeY: 12.7, defaultHoleD: 3.8, totalH: 34.0, reticle: 'rect' },
+      { id: 'square_22_hole', category: 'pierced', type: 'roundedRect', name: 'КВАДРАТ', sizeLabel: '22 ММ · ОТВ.', hw: 11.0, hh: 11.0, cr: 3.2, thickness: 2.5, hasBail: false, hasHole: true, holeY: 7.7,  defaultHoleD: 3.2, totalH: 22.0, reticle: 'square' },
+      { id: 'hex_24_hole',    category: 'pierced', type: 'hex',         name: 'ГЕКСАГОН', sizeLabel: '24 ММ · ОТВ.', radius: 12.0, thickness: 2.5, hasBail: false, hasHole: true, holeY: 7.5,  defaultHoleD: 3.2, totalH: 23.8, reticle: 'circle' },
+      // Classic Signets & Wide Band
+      { id: 'signet_circle', category: 'ring', type: 'signetCircle', name: 'ПЕЧАТКА', sizeLabel: 'КРУГ 14 ММ', faceR: 7.2, defaultBandT: 2.0, reticle: 'circle' },
+      { id: 'signet_oval',   category: 'ring', type: 'signetOval',   name: 'ПЕЧАТКА', sizeLabel: 'ОВАЛ 13×16', faceRx: 6.5, faceRy: 8.2, defaultBandT: 2.0, reticle: 'oval' },
+      { id: 'signet_rect',   category: 'ring', type: 'signetRect',   name: 'ПЕЧАТКА', sizeLabel: 'ПРЯМОУГ.', faceHw: 6.4, faceHh: 7.8, faceCr: 2.2, defaultBandT: 2.0, reticle: 'rect' },
+      { id: 'band_ring',     category: 'ring', type: 'bandRing',     name: 'КОЛЬЦО',  sizeLabel: 'ОБОДОК 8 ММ', bandW: 8.0, bandT: 2.0, defaultBandW: 8.0, defaultBandT: 2.0, configurableWidth: true, reticle: 'rect' },
+      // Slim Uniform-Thickness Rings (одинаковая толщина по всей окружности!)
+      { id: 'slim_signet_round', category: 'ring', type: 'slimSignetRound', name: 'ТОНКАЯ', sizeLabel: 'КРУГ 10 ММ', faceR: 5.0, defaultBandW: 3.5, defaultBandT: 1.9, configurableWidth: true, reticle: 'circle' },
+      { id: 'slim_signet_bar',   category: 'ring', type: 'slimSignetBar',   name: 'ТОНКАЯ', sizeLabel: 'ПЛАШКА 5×11', faceHw: 2.4, faceHh: 5.6, faceCr: 1.3, defaultBandW: 4.5, defaultBandT: 1.9, configurableWidth: true, reticle: 'rect' },
+      { id: 'slim_signet_rect',  category: 'ring', type: 'slimSignetRect',  name: 'ТОНКАЯ', sizeLabel: 'КВАДРАТ 8×10', faceHw: 3.9, faceHh: 4.8, faceCr: 1.5, defaultBandW: 4.0, defaultBandT: 1.9, configurableWidth: true, reticle: 'square' },
+      { id: 'slim_band',         category: 'ring', type: 'bandRing',        name: 'КОЛЬЦО', sizeLabel: 'ТОНКОЕ 4.5 ММ', bandW: 4.5, bandT: 1.8, defaultBandW: 4.5, defaultBandT: 1.8, configurableWidth: true, reticle: 'rect' },
+      // Chunky Rectangular Blocks (horizontal through-channel along X, full front relief)
+      { id: 'block_9x9',  category: 'block', type: 'block', name: 'БЛОК', sizeLabel: '9 × 9 ММ',  w: 9.0, h: 9.0,  defaultDepth: 5.0, holeY: 0.0,  slotH: 4.8, slotD: 2.3, reticle: 'square' },
+      { id: 'block_9x14', category: 'block', type: 'block', name: 'БЛОК', sizeLabel: '9 × 14 ММ', w: 9.0, h: 14.0, defaultDepth: 5.2, holeY: 2.5,  slotH: 5.2, slotD: 2.4, reticle: 'rect' },
+      { id: 'block_9x33', category: 'block', type: 'block', name: 'БЛОК', sizeLabel: '9 × 33 ММ', w: 9.0, h: 33.0, defaultDepth: 5.4, holeY: 11.2, slotH: 5.6, slotD: 2.5, reticle: 'tall' },
+      // Integrated Flow Signets (single continuous mesh: landscape blends directly into ring shoulders!)
+      { id: 'flow_signet_light',   category: 'flowSignet', type: 'flowSignet', name: 'ПЕЧАТКА', sizeLabel: 'ЛЁГКАЯ · 6 ММ',      topWidth: 6.2,  botWidth: 3.6, defaultBandT: 1.8, extraH: 1.45, defaultPhiSpan: 44, reticle: 'rect' },
+      { id: 'flow_signet_classic', category: 'flowSignet', type: 'flowSignet', name: 'ПЕЧАТКА', sizeLabel: 'КЛАССИЧЕСКАЯ · 10 ММ', topWidth: 9.8,  botWidth: 4.5, defaultBandT: 1.9, extraH: 2.05, defaultPhiSpan: 47, reticle: 'square' },
+      { id: 'flow_signet_massive', category: 'flowSignet', type: 'flowSignet', name: 'ПЕЧАТКА', sizeLabel: 'МАССИВНАЯ · 13 ММ',   topWidth: 13.2, botWidth: 5.5, defaultBandT: 2.1, extraH: 2.55, defaultPhiSpan: 50, reticle: 'square' }
     ];
+
+    const RING_QUICK_SIZES = [16.0, 17.0, 18.0, 18.5, 19.0, 20.0, 21.0, 22.0];
+    function formatRingMeta(diamMm) {
+      const circ = (diamMm * Math.PI).toFixed(1);
+      // Approximate US ring size conversion (standard formula: US ≈ (diam - 11.63) / 0.8128)
+      const usRaw = (diamMm - 11.63) / 0.8128;
+      const usHalf = Math.max(4, Math.min(15.5, Math.round(usRaw * 2) / 2));
+      return `окр. ${circ} мм · US ${usHalf}`;
+    }
 
     const PRESET_LOCATIONS = [
       { name: 'Эльбрус', lat: 43.3499, lon: 42.4453, km: 14, mode: 'terrain' },
@@ -1761,10 +1918,10 @@
     };
 
     const MESH_QUALITIES = {
-      standard: { label: 'Стандарт (220×220)', plateN: 220, bandN: 168, bandCirc: 260, bandW: 72,  bailSteps: 58, bailProf: 28, shankU: 96,  shankV: 36 },
-      high:     { label: 'Высокая (340×340)',  plateN: 340, bandN: 240, bandCirc: 360, bandW: 100, bailSteps: 72, bailProf: 36, shankU: 120, shankV: 44 },
-      ultra:    { label: 'Ультра (480×480)',   plateN: 480, bandN: 320, bandCirc: 460, bandW: 132, bailSteps: 84, bailProf: 42, shankU: 144, shankV: 52 },
-      max:      { label: 'Макс (600×600)',     plateN: 600, bandN: 400, bandCirc: 560, bandW: 164, bailSteps: 96, bailProf: 48, shankU: 160, shankV: 56 }
+      standard: { label: 'Стандарт (220×220)', plateN: 220, bandN: 168, bandCirc: 260, bandW: 72,  bailSteps: 58, bailProf: 28, shankU: 96,  shankV: 36, flowPhi: 176, flowTheta: 136 },
+      high:     { label: 'Высокая (340×340)',  plateN: 340, bandN: 240, bandCirc: 360, bandW: 100, bailSteps: 72, bailProf: 36, shankU: 120, shankV: 44, flowPhi: 256, flowTheta: 196 },
+      ultra:    { label: 'Ультра (480×480)',   plateN: 480, bandN: 320, bandCirc: 460, bandW: 132, bailSteps: 84, bailProf: 42, shankU: 144, shankV: 52, flowPhi: 344, flowTheta: 264 },
+      max:      { label: 'Макс (600×600)',     plateN: 600, bandN: 400, bandCirc: 560, bandW: 164, bailSteps: 96, bailProf: 48, shankU: 160, shankV: 56, flowPhi: 432, flowTheta: 324 }
     };
 
     const KM_MIN = 0.25;
@@ -1803,13 +1960,24 @@
       cutoff: 32,      // 0 .. 75 %
       rimFade: 8,      // 0 .. 35 %
       invert: false,
-      ringDiameter: 18.5, // mm
+      ringDiameter: 18.5, // mm (RU size)
+      ringThickness: 1.9, // mm (uniform wall thickness)
+      ringWidth: 4.5,     // mm (band width along finger)
+      holeDiameter: 3.6,  // mm (for pierced military tags)
+      holeReliefPct: 82,  // % of tag height covered by landscape (75..86)
+      blockDepth: 5.2,    // mm (for rectangular block pendants)
+      shoulderWrapDeg: 47,// deg (how far landscape blends into flow-signet shoulders)
       finish: 'polished',
       wireframe: false,
       autoRotate: true,
       // Raw DEM & City buffers
       rawSize: 320,
       rawDEM: null,
+      rawCenterLat: 43.3499,
+      rawCenterLon: 42.4453,
+      rawSpanKm: 36,       // physical width/height of cached DEM buffer (much larger than captureKm!)
+      panOffsetX: 0,       // live drag offset relative to rawCenterLon (in -0.5..0.5)
+      panOffsetY: 0,       // live drag offset relative to rawCenterLat (in -0.5..0.5)
       rawBuildings: null,        // Float32Array in meters (for osm_city)
       rawRoads: null,            // Float32Array 0..1 (for osm_city)
       maxBldgHeight: 0,
@@ -1912,7 +2080,9 @@
     }
 
     // Build processed [0..1] heightmap grid of resolution (N+1)x(N+1)
-    function buildProcessedHeightmap(N) {
+    // Uses physical model aspect (scaleX, scaleY) so switching from a 20mm circle to a 20x34mm dogtag
+    // EXPANDS the sampled map region rather than stretching the terrain!
+    function buildProcessedHeightmap(N, scaleX = 1.0, scaleY = 1.0) {
       const dim = N + 1;
       let grid = new Float32Array(dim * dim);
       const rad = (state.rotationDeg * Math.PI) / 180;
@@ -1920,8 +2090,12 @@
       const sinR = Math.sin(rad);
       const S = state.rawSize;
 
-      // Zoom margin (0.66 keeps buffer around center so user can shift X/Y & rotate cleanly!)
-      const cropScale = 0.66;
+      // Compute viewport-to-buffer crop ratio dynamically for live panning
+      const baseRatio = state.rawSpanKm > 0 ? Math.min(0.88, Math.max(0.28, state.captureKm / state.rawSpanKm)) : 0.66;
+      const cropX = baseRatio * scaleX;
+      const cropY = baseRatio * scaleY;
+      const shiftX = state.offsetX * baseRatio + (state.panOffsetX || 0);
+      const shiftY = state.offsetY * baseRatio + (state.panOffsetY || 0);
       const isCityMode = state.demProvider === 'osm_city' && state.rawBuildings && state.maxBldgHeight > 0;
 
       if (!isCityMode) {
@@ -1930,8 +2104,10 @@
           const ny = (j / N) * 2 - 1;
           for (let i = 0; i < dim; i++) {
             const nx = (i / N) * 2 - 1;
-            const rx = (nx * cosR - ny * sinR) * cropScale * 0.5 + 0.5 + state.offsetX;
-            const ry = (-(nx * sinR + ny * cosR)) * cropScale * 0.5 + 0.5 + state.offsetY;
+            const sx = nx * cropX * 0.5;
+            const sy = ny * cropY * 0.5;
+            const rx = (sx * cosR - sy * sinR) + 0.5 + shiftX;
+            const ry = -(sx * sinR + sy * cosR) + 0.5 + shiftY;
             const h = sampleBufferBilinear(state.rawDEM, S, rx, ry);
             grid[j * dim + i] = h;
             if (h < minV) minV = h;
@@ -1956,8 +2132,10 @@
           const ny = (j / N) * 2 - 1;
           for (let i = 0; i < dim; i++) {
             const nx = (i / N) * 2 - 1;
-            const rx = (nx * cosR - ny * sinR) * cropScale * 0.5 + 0.5 + state.offsetX;
-            const ry = (-(nx * sinR + ny * cosR)) * cropScale * 0.5 + 0.5 + state.offsetY;
+            const sx = nx * cropX * 0.5;
+            const sy = ny * cropY * 0.5;
+            const rx = (sx * cosR - sy * sinR) + 0.5 + shiftX;
+            const ry = -(sx * sinR + sy * cosR) + 0.5 + shiftY;
             const k = j * dim + i;
             const tv = sampleBufferBilinear(state.rawDEM, S, rx, ry);
             const bv = sampleBufferBilinear(state.rawBuildings, S, rx, ry);
@@ -2132,8 +2310,9 @@
       const centerPxX = (fx - startX) * 256;
       const centerPxY = (fy - startY) * 256;
       const kmPerTile = worldKm / Math.pow(2, z);
-      // Grab 1.55x captureKm so shift & rotation never clip out of bounds
-      const halfSpanPx = Math.min(370, Math.max(40, ((captureKm * 1.55) / kmPerTile) * 256 * 0.5));
+      // Grab a wide ~2.6x captureKm buffer so dragging the map updates 3D relief LIVE without refetching!
+      const bufferMult = 2.6;
+      const halfSpanPx = Math.min(378, Math.max(48, ((captureKm * bufferMult) / kmPerTile) * 256 * 0.5));
 
       const x0 = Math.max(0, Math.floor(centerPxX - halfSpanPx));
       const y0 = Math.max(0, Math.floor(centerPxY - halfSpanPx));
@@ -2168,7 +2347,8 @@
         }
       }
 
-      return { dem, size: outSize, minElev: minV, maxElev: maxV, source: 'Terrarium DEM' };
+      const actualSpanKm = ((span / 256) * kmPerTile);
+      return { dem, size: outSize, minElev: minV, maxElev: maxV, spanKm: actualSpanKm, centerLat: lat, centerLon: lon, source: 'Terrarium DEM' };
     }
 
     async function fetchOpenMeteoDEM(lat, lon, captureKm) {
@@ -3068,6 +3248,11 @@
 
           state.rawSize = res.size;
           state.rawDEM = res.dem;
+          state.rawCenterLat = lat;
+          state.rawCenterLon = lon;
+          state.rawSpanKm = Math.max(captureKm * 1.55, 0.4);
+          state.panOffsetX = 0;
+          state.panOffsetY = 0;
           state.rawBuildings = res.buildings;
           state.rawRoads = res.roads;
           state.buildingCount = res.buildingCount;
@@ -3105,6 +3290,11 @@
         if (token !== demFetchToken) return;
         state.rawSize = res.size;
         state.rawDEM = res.dem;
+        state.rawCenterLat = res.centerLat !== undefined ? res.centerLat : lat;
+        state.rawCenterLon = res.centerLon !== undefined ? res.centerLon : lon;
+        state.rawSpanKm = res.spanKm || (captureKm * 2.4);
+        state.panOffsetX = 0;
+        state.panOffsetY = 0;
         state.minElev = Math.round(res.minElev);
         state.maxElev = Math.round(res.maxElev);
         state.demSource = res.source;
@@ -3251,7 +3441,7 @@
     }
 
     // Build a 100% watertight relief medallion / plate / signet crown (TypedArray fast path up to 600x600!)
-    function buildReliefPlateGeometry(shapeMapper, thickness, N, heightmap, amplitude, finish, zOffset = 0, bevelSize = 0.35) {
+    function buildReliefPlateGeometry(shapeMapper, thickness, N, heightmap, amplitude, finish, zOffset = 0, bevelSize = 0.35, backZFn = null) {
       const dim = N + 1;
       const halfT = thickness * 0.5;
       const M = 4 * N;
@@ -3318,14 +3508,16 @@
       const rimG = finish === 'oxidized' ? 0.84 : 0.97;
       const rimB = finish === 'oxidized' ? 0.86 : 0.99;
 
-      function pushRing(scaleXY, zVal) {
+      function pushRing(scaleXY, zVal, zFn) {
         const start = vCursor / 3;
         const zFull = zOffset + zVal;
         for (let k = 0; k < M; k++) {
           const pi = perimIdx[k];
-          positions[vCursor] = gridXY[pi * 2] * scaleXY;
-          positions[vCursor + 1] = gridXY[pi * 2 + 1] * scaleXY;
-          positions[vCursor + 2] = zFull;
+          const px = gridXY[pi * 2] * scaleXY;
+          const py = gridXY[pi * 2 + 1] * scaleXY;
+          positions[vCursor] = px;
+          positions[vCursor + 1] = py;
+          positions[vCursor + 2] = zFn ? zFn(px, py) : zFull;
           colors[vCursor] = rimR;
           colors[vCursor + 1] = rimG;
           colors[vCursor + 2] = rimB;
@@ -3334,9 +3526,9 @@
         return start;
       }
 
-      const ringFrontBevel = pushRing(1.0 + bevelSize * 0.028, halfT - bevelSize);
-      const ringBackBevel  = pushRing(1.0 + bevelSize * 0.028, -halfT + bevelSize);
-      const ringBackEdge   = pushRing(1.0, -halfT);
+      const ringFrontBevel = pushRing(1.0 + bevelSize * 0.028, halfT - bevelSize, null);
+      const ringBackBevel  = pushRing(1.0 + bevelSize * 0.028, -halfT + bevelSize, backZFn ? (x, y) => backZFn(x, y) + bevelSize * 0.45 : null);
+      const ringBackEdge   = pushRing(1.0, -halfT, backZFn);
 
       function stitchRings(ringA, ringB, isArrayA) {
         for (let k = 0; k < M; k++) {
@@ -3354,11 +3546,11 @@
       stitchRings(ringFrontBevel, ringBackBevel, false);
       stitchRings(ringBackBevel, ringBackEdge, false);
 
-      // 3. Flat polished back face (facing -Z)
+      // 3. Back face (flat or curved-seat underside, facing -Z)
       const backCenter = vCursor / 3;
       positions[vCursor] = 0;
       positions[vCursor + 1] = 0;
-      positions[vCursor + 2] = zOffset - halfT;
+      positions[vCursor + 2] = backZFn ? backZFn(0, 0) : (zOffset - halfT);
       colors[vCursor] = rimR;
       colors[vCursor + 1] = rimG;
       colors[vCursor + 2] = rimB;
@@ -3375,6 +3567,751 @@
       geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
       geom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
       geom.setIndex(new THREE.BufferAttribute(indices, 1));
+      geom.computeVertexNormals();
+      return geom;
+    }
+
+    // Stitch two CCW star-shaped closed loops around (cx, cy) into a flat watertight annulus
+    function stitchStarAnnulus(outerIdx, outerXY, innerIdx, innerXY, cx, cy, normalDir, outIndices) {
+      function prep(idxArr, xyArr) {
+        const n = idxArr.length;
+        const rawAngs = new Float64Array(n);
+        let k0 = 0;
+        let minA = Infinity;
+        for (let k = 0; k < n; k++) {
+          const a = Math.atan2(xyArr[k * 2 + 1] - cy, xyArr[k * 2] - cx);
+          rawAngs[k] = a;
+          if (a < minA) { minA = a; k0 = k; }
+        }
+        const rIdx = new Uint32Array(n);
+        const rAng = new Float64Array(n + 1);
+        rIdx[0] = idxArr[k0];
+        rAng[0] = rawAngs[k0];
+        for (let k = 1; k < n; k++) {
+          const prevRaw = rawAngs[(k0 + k - 1) % n];
+          const currRaw = rawAngs[(k0 + k) % n];
+          let da = currRaw - prevRaw;
+          while (da < -Math.PI) da += Math.PI * 2;
+          while (da > Math.PI) da -= Math.PI * 2;
+          rIdx[k] = idxArr[(k0 + k) % n];
+          rAng[k] = rAng[k - 1] + da;
+        }
+        rAng[n] = rAng[0] + Math.PI * 2;
+        return { rIdx, rAng, n };
+      }
+
+      const o = prep(outerIdx, outerXY);
+      const inn = prep(innerIdx, innerXY);
+      let io = 0, ii = 0;
+      while (io < o.n || ii < inn.n) {
+        const oCurr = o.rIdx[io % o.n];
+        const iCurr = inn.rIdx[ii % inn.n];
+        if (io === o.n) {
+          const iNext = inn.rIdx[(ii + 1) % inn.n];
+          if (normalDir === 1) outIndices.push(oCurr, iNext, iCurr);
+          else outIndices.push(oCurr, iCurr, iNext);
+          ii++;
+        } else if (ii === inn.n) {
+          const oNext = o.rIdx[(io + 1) % o.n];
+          if (normalDir === 1) outIndices.push(oCurr, oNext, iCurr);
+          else outIndices.push(oCurr, iCurr, oNext);
+          io++;
+        } else if (o.rAng[io + 1] <= inn.rAng[ii + 1]) {
+          const oNext = o.rIdx[(io + 1) % o.n];
+          if (normalDir === 1) outIndices.push(oCurr, oNext, iCurr);
+          else outIndices.push(oCurr, iCurr, oNext);
+          io++;
+        } else {
+          const iNext = inn.rIdx[(ii + 1) % inn.n];
+          if (normalDir === 1) outIndices.push(oCurr, iNext, iCurr);
+          else outIndices.push(oCurr, iCurr, iNext);
+          ii++;
+        }
+      }
+    }
+
+    // Build a 100% watertight military-tag relief plate with a real beveled through-hole
+    // Top ~15-20% around the hole stays completely flat; bottom ~80-85% carries full relief!
+    function buildPiercedReliefPlateGeometry(shapeMapper, thickness, N, heightmap, amplitude, finish, holeOpts) {
+      const dim = N + 1;
+      const halfT = thickness * 0.5;
+      const bevelSize = 0.35;
+      const holeBevel = Math.min(0.32, thickness * 0.16);
+      const H = 64; // smooth circular through-hole segments
+
+      const { holeY, holeR, holeZoneY } = holeOpts;
+      const fadeBand = 1.8;
+
+      const positions = [];
+      const colors = [];
+      const indices = [];
+
+      // 1. Front relief grid vertices
+      const gridXY = new Float32Array(dim * dim * 2);
+      for (let j = 0; j < dim; j++) {
+        const v = (j / N) * 2 - 1;
+        for (let i = 0; i < dim; i++) {
+          const u = (i / N) * 2 - 1;
+          const [x, y, rNorm] = shapeMapper(u, v);
+          const idx = j * dim + i;
+          gridXY[idx * 2] = x;
+          gridXY[idx * 2 + 1] = y;
+
+          // Flat protected top zone around hole + smooth transition into 80-85% landscape
+          let zoneAtt = 1.0;
+          if (y >= holeZoneY) {
+            zoneAtt = 0.0;
+          } else if (y >= holeZoneY - fadeBand) {
+            const t = (holeZoneY - y) / fadeBand;
+            zoneAtt = t * t * (3 - 2 * t);
+          }
+
+          // Extra radial safety skirt around hole so hole collar is always 100% flat even at max relief %
+          const dHole = Math.hypot(x, y - holeY);
+          const collarR = holeR + holeBevel + 0.85;
+          if (dHole < collarR) {
+            zoneAtt = 0.0;
+          } else if (dHole < collarR + 1.0) {
+            const tr = (dHole - collarR) / 1.0;
+            zoneAtt *= tr * tr * (3 - 2 * tr);
+          }
+
+          const att = edgeAttenuation(rNorm) * zoneAtt;
+          const hNorm = heightmap[idx] * att;
+          positions.push(x, y, halfT + hNorm * amplitude);
+          const [cr, cg, cb] = getReliefColor(hNorm, finish);
+          colors.push(cr, cg, cb);
+        }
+      }
+
+      // 2. Find clean index rectangle enclosing (0, holeY) inside flat collar
+      const carveR = holeR + holeBevel + 0.45;
+      let iMin = N, iMax = 0, jMin = N, jMax = 0;
+      for (let j = 2; j < N - 2; j++) {
+        for (let i = 2; i < N - 2; i++) {
+          const a = j * dim + i;
+          const b = a + 1;
+          const d = (j + 1) * dim + i;
+          const c = d + 1;
+          const cx = 0.25 * (gridXY[a * 2] + gridXY[b * 2] + gridXY[c * 2] + gridXY[d * 2]);
+          const cy = 0.25 * (gridXY[a * 2 + 1] + gridXY[b * 2 + 1] + gridXY[c * 2 + 1] + gridXY[d * 2 + 1]);
+          if (Math.hypot(cx, cy - holeY) < carveR) {
+            if (i < iMin) iMin = i;
+            if (i > iMax) iMax = i;
+            if (j < jMin) jMin = j;
+            if (j > jMax) jMax = j;
+          }
+        }
+      }
+
+      // Emit all front quads outside the carved hole rectangle
+      for (let j = 0; j < N; j++) {
+        const rowA = j * dim;
+        const rowD = (j + 1) * dim;
+        for (let i = 0; i < N; i++) {
+          if (i >= iMin && i <= iMax && j >= jMin && j <= jMax) continue;
+          const a = rowA + i;
+          const b = a + 1;
+          const d = rowD + i;
+          const c = d + 1;
+          if (((i + j) & 1) === 0) {
+            indices.push(a, b, c, a, c, d);
+          } else {
+            indices.push(a, b, d, b, c, d);
+          }
+        }
+      }
+
+      // CCW boundary loop of carved rectangle
+      const carveLoop = [];
+      for (let i = iMin; i <= iMax; i++) carveLoop.push(jMin * dim + i);
+      for (let j = jMin; j <= jMax; j++) carveLoop.push(j * dim + (iMax + 1));
+      for (let i = iMax + 1; i > iMin; i--) carveLoop.push((jMax + 1) * dim + i);
+      for (let j = jMax + 1; j > jMin; j--) carveLoop.push(j * dim + iMin);
+
+      const carveXY = new Float32Array(carveLoop.length * 2);
+      for (let k = 0; k < carveLoop.length; k++) {
+        const vi = carveLoop[k];
+        positions[vi * 3 + 2] = halfT; // strictly flat collar
+        carveXY[k * 2] = gridXY[vi * 2];
+        carveXY[k * 2 + 1] = gridXY[vi * 2 + 1];
+      }
+
+      // 3. Outer beveled perimeter
+      const perimIdx = [];
+      for (let i = 0; i < N; i++) perimIdx.push(0 * dim + i);
+      for (let j = 0; j < N; j++) perimIdx.push(j * dim + N);
+      for (let i = N; i > 0; i--) perimIdx.push(N * dim + i);
+      for (let j = N; j > 0; j--) perimIdx.push(j * dim + 0);
+      const M = perimIdx.length;
+
+      const rimR = finish === 'oxidized' ? 0.84 : 0.97;
+      const rimG = finish === 'oxidized' ? 0.84 : 0.97;
+      const rimB = finish === 'oxidized' ? 0.86 : 0.99;
+
+      function pushOuterRing(scaleXY, zVal) {
+        const start = positions.length / 3;
+        for (let k = 0; k < M; k++) {
+          const pi = perimIdx[k];
+          positions.push(gridXY[pi * 2] * scaleXY, gridXY[pi * 2 + 1] * scaleXY, zVal);
+          colors.push(rimR, rimG, rimB);
+        }
+        return start;
+      }
+
+      const ringFrontBevel = pushOuterRing(1.0 + bevelSize * 0.028, halfT - bevelSize);
+      const ringBackBevel  = pushOuterRing(1.0 + bevelSize * 0.028, -halfT + bevelSize);
+      const ringBackEdge   = pushOuterRing(1.0, -halfT);
+
+      function stitchOuter(rA, rB, isArrA) {
+        for (let k = 0; k < M; k++) {
+          const kNext = (k + 1) % M;
+          const a0 = isArrA ? rA[k] : rA + k;
+          const a1 = isArrA ? rA[kNext] : rA + kNext;
+          const b0 = rB + k;
+          const b1 = rB + kNext;
+          indices.push(a0, b0, b1, a0, b1, a1);
+        }
+      }
+      stitchOuter(perimIdx, ringFrontBevel, true);
+      stitchOuter(ringFrontBevel, ringBackBevel, false);
+      stitchOuter(ringBackBevel, ringBackEdge, false);
+
+      // 4. Circular beveled through-hole rings (CCW around (0, holeY))
+      function pushHoleRing(rad, zVal, shadeMul = 1.0) {
+        const start = positions.length / 3;
+        const xy = new Float32Array(H * 2);
+        const idxArr = new Uint32Array(H);
+        for (let k = 0; k < H; k++) {
+          const ang = (k / H) * Math.PI * 2;
+          const hx = Math.cos(ang) * rad;
+          const hy = holeY + Math.sin(ang) * rad;
+          positions.push(hx, hy, zVal);
+          colors.push(rimR * shadeMul, rimG * shadeMul, rimB * shadeMul);
+          xy[k * 2] = hx;
+          xy[k * 2 + 1] = hy;
+          idxArr[k] = start + k;
+        }
+        return { start, xy, idxArr };
+      }
+
+      const cFront   = pushHoleRing(holeR + holeBevel, halfT, 1.0);
+      const cFrontIn = pushHoleRing(holeR, halfT - holeBevel, 0.94);
+      const cBackIn  = pushHoleRing(holeR, -halfT + holeBevel, 0.90);
+      const cBack    = pushHoleRing(holeR + holeBevel, -halfT, 1.0);
+
+      // Stitch front flat collar (carveLoop -> cFront, facing +Z)
+      stitchStarAnnulus(carveLoop, carveXY, cFront.idxArr, cFront.xy, 0, holeY, 1, indices);
+
+      // Stitch inner wall of through-hole (normals pointing inward toward hole axis)
+      function stitchHoleWall(hA, hB) {
+        for (let k = 0; k < H; k++) {
+          const kNext = (k + 1) % H;
+          const a0 = hA + k, a1 = hA + kNext;
+          const b0 = hB + k, b1 = hB + kNext;
+          indices.push(a0, a1, b1, a0, b1, b0);
+        }
+      }
+      stitchHoleWall(cFront.start, cFrontIn.start);
+      stitchHoleWall(cFrontIn.start, cBackIn.start);
+      stitchHoleWall(cBackIn.start, cBack.start);
+
+      // Stitch flat back face (ringBackEdge -> cBack, facing -Z)
+      const backOuterIdx = new Uint32Array(M);
+      const backOuterXY = new Float32Array(M * 2);
+      for (let k = 0; k < M; k++) {
+        backOuterIdx[k] = ringBackEdge + k;
+        const pi = perimIdx[k];
+        backOuterXY[k * 2] = gridXY[pi * 2];
+        backOuterXY[k * 2 + 1] = gridXY[pi * 2 + 1];
+      }
+      stitchStarAnnulus(backOuterIdx, backOuterXY, cBack.idxArr, cBack.xy, 0, holeY, -1, indices);
+
+      const geom = new THREE.BufferGeometry();
+      geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geom.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      geom.setIndex(indices);
+      geom.computeVertexNormals();
+      return geom;
+    }
+
+    // Helper: smooth minimum for seamless signet table-to-shoulder blending
+    function smoothMin(a, b, k) {
+      const h = Math.max(k - Math.abs(a - b), 0.0) / k;
+      return Math.min(a, b) - h * h * k * 0.25;
+    }
+
+    // Helper: CCW stadium / rounded-rectangle loop in 2D (a, b) plane
+    function makeStadiumLoop2D(cA, cB, hA, hB, r, segs = 48) {
+      const rr = Math.min(r, hA * 0.94, hB * 0.94);
+      const iA = hA - rr;
+      const iB = hB - rr;
+      const q = Math.floor(segs / 4);
+      const pts = new Float32Array(q * 4 * 2);
+      const corners = [
+        [cA + iA, cB + iB, 0, Math.PI * 0.5],
+        [cA - iA, cB + iB, Math.PI * 0.5, Math.PI],
+        [cA - iA, cB - iB, Math.PI, Math.PI * 1.5],
+        [cA + iA, cB - iB, Math.PI * 1.5, Math.PI * 2.0]
+      ];
+      let ptr = 0;
+      for (const [a0, b0, ang0, ang1] of corners) {
+        for (let k = 0; k < q; k++) {
+          const ang = ang0 + (k / q) * (ang1 - ang0);
+          pts[ptr++] = a0 + Math.cos(ang) * rr;
+          pts[ptr++] = b0 + Math.sin(ang) * rr;
+        }
+      }
+      return pts;
+    }
+
+    // Build Chunky Rectangular Silver Block Pendant (9x9, 9x14, 9x33 mm)
+    // Full edge-to-edge front relief (+Z) + crisp flat rectangular block body + horizontal beveled tunnel (-X to +X)!
+    function buildBlockPendantGeometry(model, depth, N, heightmap, amplitude, finish) {
+      const w = model.w;
+      const h = model.h;
+      const hw = w * 0.5;
+      const hh = h * 0.5;
+      const halfD = depth * 0.5;
+      const hmDim = N + 1;
+
+      // Aspect-proportional front mesh resolution so tall 9x33 blocks have crisp, unstretched facets!
+      const Ny = N;
+      const Nx = Math.max(48, Math.round(N * Math.min(1.0, Math.max(0.32, (w / h) * 1.15))));
+      const dimX = Nx + 1;
+      const dimY = Ny + 1;
+      const aspectScaleX = Math.min(1.0, w / h);
+      const aspectScaleY = Math.min(1.0, h / w);
+
+      const H = 48;
+      const slotBevel = Math.min(0.48, depth * 0.10);
+      const slotH = Math.min(model.slotH, h - 2.6);
+      const slotD = Math.min(model.slotD, depth - 2.0);
+      const holeY = model.holeY;
+      const holeZ = -0.15;
+
+      const positions = [];
+      const colors = [];
+      const indices = [];
+
+      const rimR = finish === 'oxidized' ? 0.84 : 0.97;
+      const rimG = finish === 'oxidized' ? 0.84 : 0.97;
+      const rimB = finish === 'oxidized' ? 0.86 : 0.99;
+
+      // 1. Front relief grid (+Z face) with aspect-correct isotropic heightmap sampling!
+      const rimFadeFrac = state.rimFade / 100; // 0..0.35 (at 0% goes full rock cliff edge-to-edge!)
+      for (let j = 0; j < dimY; j++) {
+        const vNorm = (j / Ny) * 2 - 1; // -1..1
+        const y = vNorm * hh;
+        const sv = 0.5 + vNorm * 0.5 * aspectScaleY;
+        for (let i = 0; i < dimX; i++) {
+          const uNorm = (i / Nx) * 2 - 1; // -1..1
+          const x = uNorm * hw;
+          const su = 0.5 + uNorm * 0.5 * aspectScaleX;
+
+          const hRaw = sampleBufferBilinear(heightmap, hmDim, su, sv);
+          // Optional subtle rim fade; default gentle taper only if user increased rimFade
+          let att = 1.0;
+          if (rimFadeFrac > 0.02) {
+            const rEdge = Math.max(Math.abs(uNorm), Math.abs(vNorm));
+            const start = Math.max(0, 1.0 - rimFadeFrac * 0.65);
+            if (rEdge > start) {
+              const t = Math.max(0, (1.0 - rEdge) / Math.max(1e-4, 1.0 - start));
+              att = t * t * (3 - 2 * t);
+            }
+          }
+
+          const hNorm = hRaw * att;
+          positions.push(x, y, halfD + hNorm * amplitude);
+          const [cr, cg, cb] = getReliefColor(hNorm, finish);
+          colors.push(cr, cg, cb);
+        }
+      }
+
+      // Front face triangles (facing +Z)
+      for (let j = 0; j < Ny; j++) {
+        const rowA = j * dimX;
+        const rowD = (j + 1) * dimX;
+        for (let i = 0; i < Nx; i++) {
+          const a = rowA + i;
+          const b = a + 1;
+          const d = rowD + i;
+          const c = d + 1;
+          if (((i + j) & 1) === 0) {
+            indices.push(a, b, c, a, c, d);
+          } else {
+            indices.push(a, b, d, b, c, d);
+          }
+        }
+      }
+
+      // 2. Front perimeter CCW: bottom (0..Nx-1), right (Nx..Nx+Ny-1), top (Nx+Ny..2*Nx+Ny-1), left (2*Nx+Ny..M-1)
+      const perimFront = [];
+      for (let i = 0; i < Nx; i++) perimFront.push(0 * dimX + i);
+      for (let j = 0; j < Ny; j++) perimFront.push(j * dimX + Nx);
+      for (let i = Nx; i > 0; i--) perimFront.push(Ny * dimX + i);
+      for (let j = Ny; j > 0; j--) perimFront.push(j * dimX + 0);
+      const M = perimFront.length;
+
+      // Cliff skirt ring at z = +halfD (forms crisp rocky cliff drop down to polished rectangular body!)
+      const ringFrontBase = positions.length / 3;
+      for (let k = 0; k < M; k++) {
+        const pi = perimFront[k];
+        positions.push(positions[pi * 3], positions[pi * 3 + 1], halfD);
+        colors.push(rimR, rimG, rimB);
+      }
+      for (let k = 0; k < M; k++) {
+        const kNext = (k + 1) % M;
+        const a0 = perimFront[k], a1 = perimFront[kNext];
+        const b0 = ringFrontBase + k, b1 = ringFrontBase + kNext;
+        indices.push(a0, b0, b1, a0, b1, a1);
+      }
+
+      // Matching back perimeter ring at z = -halfD
+      const ringBackBase = positions.length / 3;
+      for (let k = 0; k < M; k++) {
+        const pi = perimFront[k];
+        positions.push(positions[pi * 3], positions[pi * 3 + 1], -halfD);
+        colors.push(rimR, rimG, rimB);
+      }
+
+      // 3. Bottom (-Y) and Top (+Y) polished walls with DEDICATED unshared vertices (crisp 90° flat normals!)
+      const botWallStart = positions.length / 3;
+      for (let k = 0; k <= Nx; k++) {
+        const pi = perimFront[k];
+        const px = positions[pi * 3], py = positions[pi * 3 + 1];
+        positions.push(px, py, halfD, px, py, -halfD);
+        colors.push(rimR, rimG, rimB, rimR, rimG, rimB);
+      }
+      for (let k = 0; k < Nx; k++) {
+        const a0 = botWallStart + k * 2, b0 = a0 + 1;
+        const a1 = a0 + 2, b1 = a0 + 3;
+        indices.push(a0, b0, b1, a0, b1, a1);
+      }
+
+      const topWallStart = positions.length / 3;
+      for (let k = Nx + Ny; k <= 2 * Nx + Ny; k++) {
+        const pi = perimFront[k];
+        const px = positions[pi * 3], py = positions[pi * 3 + 1];
+        positions.push(px, py, halfD, px, py, -halfD);
+        colors.push(rimR, rimG, rimB, rimR, rimG, rimB);
+      }
+      for (let k = 0; k < Nx; k++) {
+        const a0 = topWallStart + k * 2, b0 = a0 + 1;
+        const a1 = a0 + 2, b1 = a0 + 3;
+        indices.push(a0, b0, b1, a0, b1, a1);
+      }
+
+      // 4. Flat polished back face (-Z) as a DEDICATED crisp 2-triangle quad (zero diagonal shading!)
+      const bq = positions.length / 3;
+      positions.push(
+        -hw, -hh, -halfD,
+         hw, -hh, -halfD,
+         hw,  hh, -halfD,
+        -hw,  hh, -halfD
+      );
+      colors.push(
+        rimR, rimG, rimB,
+        rimR, rimG, rimB,
+        rimR, rimG, rimB,
+        rimR, rimG, rimB
+      );
+      // Outward normal facing -Z
+      indices.push(bq, bq + 2, bq + 1, bq, bq + 3, bq + 2);
+
+      // 5. Horizontal beveled through-tunnel along X-axis (left -X wall to right +X wall)
+      const outerSlotYZ = makeStadiumLoop2D(
+        holeY, holeZ, slotH * 0.5 + slotBevel, slotD * 0.5 + slotBevel,
+        Math.min(slotH, slotD) * 0.42 + slotBevel, H
+      );
+      const innerSlotYZ = makeStadiumLoop2D(
+        holeY, holeZ, slotH * 0.5, slotD * 0.5,
+        Math.min(slotH, slotD) * 0.42, H
+      );
+
+      function pushSlotRing(xVal, yzArr, shadeMul = 1.0) {
+        const start = positions.length / 3;
+        const idxArr = new Uint32Array(H);
+        for (let k = 0; k < H; k++) {
+          positions.push(xVal, yzArr[k * 2], yzArr[k * 2 + 1]);
+          colors.push(rimR * shadeMul, rimG * shadeMul, rimB * shadeMul);
+          idxArr[k] = start + k;
+        }
+        return { start, idxArr };
+      }
+
+      const tPosOut = pushSlotRing( hw, outerSlotYZ, 1.0);
+      const tPosIn  = pushSlotRing( hw - slotBevel, innerSlotYZ, 0.90);
+      const tNegIn  = pushSlotRing(-hw + slotBevel, innerSlotYZ, 0.88);
+      const tNegOut = pushSlotRing(-hw, outerSlotYZ, 1.0);
+
+      // +X side wall (outward normal +X = Y x Z -> normalDir = 1)
+      const posXOuterIdx = [];
+      for (let k = Nx; k <= Nx + Ny; k++) posXOuterIdx.push(ringBackBase + k);
+      for (let k = Nx + Ny; k >= Nx; k--) posXOuterIdx.push(ringFrontBase + k);
+      const posXOuterYZ = new Float32Array(posXOuterIdx.length * 2);
+      for (let k = 0; k < posXOuterIdx.length; k++) {
+        const vi = posXOuterIdx[k];
+        posXOuterYZ[k * 2] = positions[vi * 3 + 1];
+        posXOuterYZ[k * 2 + 1] = positions[vi * 3 + 2];
+      }
+      stitchStarAnnulus(posXOuterIdx, posXOuterYZ, tPosOut.idxArr, outerSlotYZ, holeY, holeZ, 1, indices);
+
+      // -X side wall (outward normal -X -> normalDir = -1)
+      const leftKs = [0];
+      for (let k = M - 1; k >= 2 * Nx + Ny; k--) leftKs.push(k);
+      const negXOuterIdx = [];
+      for (let i = 0; i < leftKs.length; i++) negXOuterIdx.push(ringBackBase + leftKs[i]);
+      for (let i = leftKs.length - 1; i >= 0; i--) negXOuterIdx.push(ringFrontBase + leftKs[i]);
+      const negXOuterYZ = new Float32Array(negXOuterIdx.length * 2);
+      for (let k = 0; k < negXOuterIdx.length; k++) {
+        const vi = negXOuterIdx[k];
+        negXOuterYZ[k * 2] = positions[vi * 3 + 1];
+        negXOuterYZ[k * 2 + 1] = positions[vi * 3 + 2];
+      }
+      stitchStarAnnulus(negXOuterIdx, negXOuterYZ, tNegOut.idxArr, outerSlotYZ, holeY, holeZ, -1, indices);
+
+      // Inner tunnel walls (+X -> -X)
+      const tunnelPairs = [
+        [tPosOut.start, tPosIn.start],
+        [tPosIn.start, tNegIn.start],
+        [tNegIn.start, tNegOut.start]
+      ];
+      for (const [hA, hB] of tunnelPairs) {
+        for (let k = 0; k < H; k++) {
+          const kNext = (k + 1) % H;
+          indices.push(hA + k, hA + kNext, hB + kNext, hA + k, hB + kNext, hB + k);
+        }
+      }
+
+      const geom = new THREE.BufferGeometry();
+      geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geom.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      geom.setIndex(indices);
+      geom.computeVertexNormals();
+      return geom;
+    }
+
+    // Build Integrated Flow Signet Ring (Лёгкая / Классическая / Массивная)
+    // Single continuous watertight manifold mesh where the landscape is sculpted directly
+    // into the ring crown AND continues seamlessly down into the polished ring shoulders!
+    function buildIntegratedSignetGeometry(innerR, model, baseT, phiSpanDeg, heightmap, N, amplitude, finish, segPhi = 256, segTheta = 196) {
+      const topHalfW = model.topWidth * 0.5;
+      const botHalfW = model.botWidth * 0.5;
+      const extraH = model.extraH;
+      const topZ = innerR + baseT + extraH;
+      const phiSpan = (phiSpanDeg * Math.PI) / 180;
+      const hmDim = N + 1;
+
+      // Concentrate ~74% of angular resolution across the top crown & shoulders where terrain lives!
+      const nTopPhi = Math.round(segPhi * 0.74);
+      const nBotPhi = segPhi - nTopPhi;
+      const phiZone = Math.min(Math.PI * 0.45, phiSpan * 1.15);
+      const phis = new Float64Array(segPhi);
+      for (let i = 0; i < nTopPhi; i++) {
+        phis[i] = -phiZone + (i / nTopPhi) * (2 * phiZone);
+      }
+      for (let i = 0; i < nBotPhi; i++) {
+        phis[nTopPhi + i] = phiZone + (i / nBotPhi) * (Math.PI * 2 - 2 * phiZone);
+      }
+
+      // Concentrate ~70% of cross-section resolution across the outer relief face [-thetaFace, +thetaFace]!
+      const thetaFace = 0.72;
+      const nFaceT = Math.round(segTheta * 0.70);
+      const nSideT = segTheta - nFaceT;
+      const thetas = new Float64Array(segTheta);
+      for (let j = 0; j < nFaceT; j++) {
+        thetas[j] = -thetaFace + (j / nFaceT) * (2 * thetaFace);
+      }
+      for (let j = 0; j < nSideT; j++) {
+        thetas[nFaceT + j] = thetaFace + (j / nSideT) * (Math.PI * 2 - 2 * thetaFace);
+      }
+
+      // Aspect-correct isotropic sampling of the heightmap on the crown (e.g. narrow Лёгкая vs wide Массивная)
+      const arcLen = topZ * phiSpan * 1.75;
+      const aspectX = Math.min(1.0, model.topWidth / Math.max(4.0, arcLen));
+      const aspectY = Math.min(1.0, arcLen / Math.max(4.0, model.topWidth));
+
+      const totalVerts = segPhi * segTheta;
+      const positions = new Float32Array(totalVerts * 3);
+      const colors = new Float32Array(totalVerts * 3);
+      const indices = new Uint32Array(segPhi * segTheta * 6);
+
+      const rimR = finish === 'oxidized' ? 0.85 : 0.98;
+      const rimG = finish === 'oxidized' ? 0.85 : 0.98;
+      const rimB = finish === 'oxidized' ? 0.88 : 1.0;
+
+      // Side rim fade (respects state.rimFade while letting edges stay bold by default like 1000003052.jpg)
+      const sideEdgeStart = Math.max(0.55, 0.93 - (state.rimFade / 100) * 0.55);
+
+      let vCur = 0;
+      for (let i = 0; i < segPhi; i++) {
+        const phi = phis[i];
+        const cosP = Math.cos(phi);
+        const sinP = Math.sin(phi);
+
+        // Architectural flare from sleek bottom band up to wide rectangular signet crown
+        const flare = Math.pow(Math.max(0, 0.5 * (1 + cosP)), 1.75);
+        const halfW = botHalfW + (topHalfW - botHalfW) * flare;
+
+        // Smoothly intersect flared outer cylinder with flat signet top plane z = topZ
+        const rRound = innerR + baseT + flare * (extraH + 1.40);
+        const rPlane = cosP > 0.28 ? topZ / cosP : 999.0;
+        const rOuter = smoothMin(rRound, rPlane, 0.52);
+
+        const midR = (innerR + rOuter) * 0.5;
+        const radH = (rOuter - innerR) * 0.5;
+
+        // Signed angle in [-PI, PI]
+        let phiSigned = (phi + Math.PI) % (Math.PI * 2);
+        if (phiSigned < 0) phiSigned += Math.PI * 2;
+        phiSigned -= Math.PI;
+        const inPhiBand = Math.abs(phiSigned) < phiSpan;
+
+        // Sharp squared-off top bezel profile transitioning smoothly to rounded comfort-fit shank at bottom
+        const pOuter = 0.76 - flare * 0.45;
+        const pSide  = 0.72 - flare * 0.43;
+
+        for (let j = 0; j < segTheta; j++) {
+          const theta = thetas[j];
+          const ct = Math.cos(theta);
+          const st = Math.sin(theta);
+
+          let rOff, xOff;
+          if (ct >= 0) {
+            rOff = Math.pow(Math.abs(ct), pOuter) * radH;
+            xOff = Math.sign(st) * Math.pow(Math.abs(st), pSide) * halfW;
+          } else {
+            rOff = -Math.pow(Math.abs(ct), 0.78) * radH;
+            xOff = Math.sign(st) * Math.pow(Math.abs(st), 0.74) * halfW;
+          }
+
+          const r = midR + rOff;
+          let x = xOff;
+          let y = sinP * r;
+          let z = cosP * r;
+          let cr = rimR, cg = rimG, cb = rimB;
+
+          // Sculpt terrain directly into ring surface & continue smoothly down the shoulders!
+          if (inPhiBand && Math.abs(theta) < thetaFace) {
+            const u = theta / thetaFace;      // -1..1 across signet width
+            const v = phiSigned / phiSpan;    // -1..1 across top table + ring shoulders
+
+            // Seamless shoulder transition: 100% on the flat table (|v| <= 0.58), smoothly feathering into ring body (0.58..1.0)!
+            const av = Math.abs(v);
+            let vAtt = 1.0;
+            if (av > 0.58) {
+              const tv = (1.0 - av) / 0.42;
+              vAtt = tv * tv * (3 - 2 * tv);
+            }
+
+            // Crisp lateral fade right at the outer architectural bevel
+            const au = Math.abs(u);
+            let uAtt = 1.0;
+            if (au > sideEdgeStart) {
+              const tu = (1.0 - au) / Math.max(1e-4, 1.0 - sideEdgeStart);
+              uAtt = tu * tu * (3 - 2 * tu);
+            }
+
+            const su = 0.5 + u * 0.5 * aspectX;
+            const sv = 0.5 - v * 0.5 * aspectY;
+            const hRaw = sampleBufferBilinear(heightmap, hmDim, su, sv);
+            const zoneBlend = uAtt * vAtt;
+            const hNorm = hRaw * zoneBlend;
+            const disp = hNorm * amplitude * 0.85;
+
+            // Outward displacement: vertical (+Z) on flat table, curving radially over shoulders!
+            y += sinP * disp;
+            z += cosP * disp;
+
+            const [rr, gg, bb] = getReliefColor(hNorm, finish);
+            // Smoothly blend relief shading into pure polished silver on the smooth shoulders
+            cr = rimR * (1 - zoneBlend) + rr * zoneBlend;
+            cg = rimG * (1 - zoneBlend) + gg * zoneBlend;
+            cb = rimB * (1 - zoneBlend) + bb * zoneBlend;
+          }
+
+          positions[vCur] = x;
+          positions[vCur + 1] = y;
+          positions[vCur + 2] = z;
+          colors[vCur] = cr;
+          colors[vCur + 1] = cg;
+          colors[vCur + 2] = cb;
+          vCur += 3;
+        }
+      }
+
+      let iCur = 0;
+      for (let i = 0; i < segPhi; i++) {
+        const iNext = (i + 1) % segPhi;
+        const rowA = i * segTheta;
+        const rowB = iNext * segTheta;
+        for (let j = 0; j < segTheta; j++) {
+          const jNext = (j + 1) % segTheta;
+          const a = rowA + j;
+          const b = rowB + j;
+          const c = rowB + jNext;
+          const d = rowA + jNext;
+          indices[iCur++] = a; indices[iCur++] = d; indices[iCur++] = c;
+          indices[iCur++] = a; indices[iCur++] = c; indices[iCur++] = b;
+        }
+      }
+
+      const geom = new THREE.BufferGeometry();
+      geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      geom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      geom.setIndex(new THREE.BufferAttribute(indices, 1));
+      geom.computeVertexNormals();
+      return geom;
+    }
+
+    // Build Uniform-Thickness Slim Ring Shank (одинаковая толщина и ширина по всей окружности!)
+    function buildUniformShankGeometry(innerR, bandW, bandT, finish, segU = 120, segV = 44) {
+      const positions = [];
+      const colors = [];
+      const indices = [];
+      const col = finish === 'oxidized' ? [0.85, 0.85, 0.88] : [0.98, 0.98, 1.0];
+
+      const midR = innerR + bandT * 0.5;
+      const radH = bandT * 0.5;
+      const halfW = bandW * 0.5;
+
+      for (let i = 0; i < segU; i++) {
+        const phi = (i / segU) * Math.PI * 2;
+        const cosP = Math.cos(phi);
+        const sinP = Math.sin(phi);
+
+        for (let j = 0; j < segV; j++) {
+          const theta = (j / segV) * Math.PI * 2;
+          const ct = Math.cos(theta);
+          const st = Math.sin(theta);
+
+          // Uniform comfort-fit rounded band cross-section
+          const rOff = Math.sign(ct) * Math.pow(Math.abs(ct), 0.72) * radH;
+          const xOff = Math.sign(st) * Math.pow(Math.abs(st), 0.68) * halfW;
+
+          const r = midR + rOff;
+          positions.push(xOff, sinP * r, cosP * r);
+          colors.push(col[0], col[1], col[2]);
+        }
+      }
+
+      for (let i = 0; i < segU; i++) {
+        const iNext = (i + 1) % segU;
+        for (let j = 0; j < segV; j++) {
+          const jNext = (j + 1) % segV;
+          const a = i * segV + j;
+          const b = iNext * segV + j;
+          const c = iNext * segV + jNext;
+          const d = i * segV + jNext;
+          indices.push(a, d, c, a, c, b);
+        }
+      }
+
+      const geom = new THREE.BufferGeometry();
+      geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geom.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      geom.setIndex(indices);
       geom.computeVertexNormals();
       return geom;
     }
@@ -3446,7 +4383,7 @@
     }
 
     // Build Signet Ring Shank (finger hole along X, ring in YZ plane, flat signet table at +Z)
-    function buildSignetShankGeometry(innerR, topHalfX, topHalfY, topZ, finish, segU = 120, segV = 44) {
+    function buildSignetShankGeometry(innerR, topHalfX, topHalfY, topZ, finish, segU = 120, segV = 44, baseT = 1.85) {
       const positions = [];
       const colors = [];
       const indices = [];
@@ -3459,7 +4396,7 @@
 
         // Smooth flare toward signet head (phi near 0)
         const headBlend = Math.pow(Math.max(0, 0.5 * (1 + cosP)), 1.65);
-        const outerR = innerR + 1.85 + headBlend * (topZ - innerR - 1.85 + 0.65);
+        const outerR = innerR + baseT + headBlend * (topZ - innerR - baseT + 0.65);
         const halfWidthX = 2.3 + headBlend * (topHalfX - 2.3 + 0.35);
 
         const midR = (innerR + outerR) * 0.5;
@@ -3732,14 +4669,66 @@
       const bandWSeg = isInteractivePreview ? Math.min(q.bandW, 60)     : q.bandW;
       const bailS    = isInteractivePreview ? Math.min(q.bailSteps, 48) : q.bailSteps;
       const bailP    = isInteractivePreview ? Math.min(q.bailProf, 24)  : q.bailProf;
-      const shankU   = isInteractivePreview ? Math.min(q.shankU, 80)    : q.shankU;
-      const shankV   = isInteractivePreview ? Math.min(q.shankV, 28)    : q.shankV;
+      const shankU   = isInteractivePreview ? Math.min(q.shankU, 80)       : q.shankU;
+      const shankV   = isInteractivePreview ? Math.min(q.shankV, 28)       : q.shankV;
+      const flowPhi  = isInteractivePreview ? Math.min(q.flowPhi, 152)     : q.flowPhi;
+      const flowTht  = isInteractivePreview ? Math.min(q.flowTheta, 120)   : q.flowTheta;
 
       const N = model.type === 'bandRing' ? bandN : plateN;
-      const heightmap = buildProcessedHeightmap(N);
+      // Physical aspect expansion relative to 20 mm reference (no stretching when switching shapes!)
+      let hmScaleX = 1.0, hmScaleY = 1.0;
+      if (model.type === 'roundedRect') {
+        const ref = 10.0;
+        hmScaleX = model.hw / ref;
+        hmScaleY = model.hh / ref;
+      } else if (model.type === 'circle' || model.type === 'hex') {
+        const ref = 10.0;
+        hmScaleX = model.radius / ref;
+        hmScaleY = model.radius / ref;
+      } else if (model.type === 'block') {
+        const ref = 10.0;
+        hmScaleX = (model.w * 0.5) / ref;
+        hmScaleY = (model.h * 0.5) / ref;
+      } else if (model.type === 'flowSignet') {
+        // Flow signet crown width vs arc length along top & shoulders
+        const innerR = state.ringDiameter * 0.5;
+        const topZ = innerR + Math.max(1.5, Math.min(3.0, state.ringThickness)) + model.extraH;
+        const arcLen = topZ * ((state.shoulderWrapDeg * Math.PI) / 180) * 1.75;
+        hmScaleX = Math.max(0.45, model.topWidth / 16.0);
+        hmScaleY = Math.max(0.55, arcLen / 16.0);
+      }
+      const heightmap = buildProcessedHeightmap(N, hmScaleX, hmScaleY);
       applySilverFinish();
 
-      if (model.type === 'circle') {
+      if (model.type === 'block') {
+        const depth = Math.max(4.0, Math.min(7.5, state.blockDepth));
+        const blockGeom = buildBlockPendantGeometry(model, depth, N, heightmap, state.amplitude, state.finish);
+        jewelryGroup.add(new THREE.Mesh(blockGeom, silverMaterial));
+      } else if (model.type === 'flowSignet') {
+        const innerR = state.ringDiameter * 0.5;
+        const baseT = Math.max(1.5, Math.min(3.0, state.ringThickness));
+        const flowGeom = buildIntegratedSignetGeometry(
+          innerR, model, baseT, state.shoulderWrapDeg, heightmap, N, state.amplitude, state.finish, flowPhi, flowTht
+        );
+        jewelryGroup.add(new THREE.Mesh(flowGeom, silverMaterial));
+      } else if (model.hasHole) {
+        const mapper = model.type === 'hex'
+          ? (u, v) => mapToHex(u, v, model.radius)
+          : (u, v) => mapToRoundedRect(u, v, model.hw, model.hh, model.cr);
+        const topY = model.type === 'hex' ? model.radius * 0.995 : model.hh;
+        const botY = -topY;
+        const holeR = Math.min(2.4, Math.max(1.1, state.holeDiameter * 0.5));
+        // Keep hole safely below top edge even at larger hole diameters
+        const maxHoleY = topY - holeR - 1.45;
+        const holeY = Math.min(model.holeY, maxHoleY);
+        const targetZoneY = botY + (topY - botY) * (state.holeReliefPct / 100);
+        const holeZoneY = Math.min(targetZoneY, holeY - holeR - 0.9);
+        const plate = buildPiercedReliefPlateGeometry(
+          mapper, model.thickness, N, heightmap, state.amplitude, state.finish,
+          { holeY, holeR, holeZoneY }
+        );
+        jewelryGroup.add(new THREE.Mesh(plate, silverMaterial));
+      } else if (model.type === 'circle') {
         const plate = buildReliefPlateGeometry(
           (u, v) => mapToCircle(u, v, model.radius, model.radius),
           model.thickness, N, heightmap, state.amplitude, state.finish, 0, 0.35
@@ -3768,7 +4757,8 @@
         }
       } else if (model.type === 'signetCircle' || model.type === 'signetOval' || model.type === 'signetRect') {
         const innerR = state.ringDiameter * 0.5;
-        const topZ = innerR + 4.1;
+        const baseT = Math.max(1.5, Math.min(3.0, state.ringThickness));
+        const topZ = innerR + baseT + 2.15;
         let topHalfX, topHalfY, mapper;
         if (model.type === 'signetCircle') {
           topHalfX = model.faceR; topHalfY = model.faceR;
@@ -3781,15 +4771,41 @@
           mapper = (u, v) => mapToRoundedRect(u, v, model.faceHw, model.faceHh, model.faceCr);
         }
 
-        const shank = buildSignetShankGeometry(innerR, topHalfX, topHalfY, topZ, state.finish, shankU, shankV);
+        const shank = buildSignetShankGeometry(innerR, topHalfX, topHalfY, topZ, state.finish, shankU, shankV, baseT);
         const crown = buildReliefPlateGeometry(
           mapper, 1.35, N, heightmap, state.amplitude * 0.85, state.finish, topZ - 0.55, 0.25
         );
         jewelryGroup.add(new THREE.Mesh(shank, silverMaterial));
         jewelryGroup.add(new THREE.Mesh(crown, silverMaterial));
+      } else if (model.type === 'slimSignetRound' || model.type === 'slimSignetBar' || model.type === 'slimSignetRect') {
+        const innerR = state.ringDiameter * 0.5;
+        const bandT = Math.max(1.5, Math.min(3.0, state.ringThickness));
+        const bandW = Math.max(2.5, Math.min(10.0, state.ringWidth));
+        const outerR = innerR + bandT;
+        // Low-profile top bezel sitting cleanly on the uniform-thickness ring band
+        const topPlaneZ = outerR + 0.35;
+        const rBack = innerR + Math.max(0.82, bandT * 0.54);
+        const curvedBackZ = (x, y) => Math.sqrt(Math.max(1.0, rBack * rBack - y * y));
+
+        let mapper;
+        if (model.type === 'slimSignetRound') {
+          mapper = (u, v) => mapToCircle(u, v, model.faceR, model.faceR);
+        } else {
+          mapper = (u, v) => mapToRoundedRect(u, v, model.faceHw, model.faceHh, model.faceCr);
+        }
+
+        const shank = buildUniformShankGeometry(innerR, bandW, bandT, state.finish, shankU, shankV);
+        // Set plate thickness=1.0, zOffset = topPlaneZ - 0.5 so front surface starts cleanly at topPlaneZ!
+        const crown = buildReliefPlateGeometry(
+          mapper, 1.0, N, heightmap, state.amplitude * 0.72, state.finish, topPlaneZ - 0.5, 0.22, curvedBackZ
+        );
+        jewelryGroup.add(new THREE.Mesh(shank, silverMaterial));
+        jewelryGroup.add(new THREE.Mesh(crown, silverMaterial));
       } else if (model.type === 'bandRing') {
         const innerR = state.ringDiameter * 0.5;
-        const band = buildBandRingGeometry(innerR, model.bandW, model.bandT, heightmap, N, state.amplitude, state.finish, bandCirc, bandWSeg);
+        const bandW = Math.max(2.5, Math.min(10.0, state.ringWidth));
+        const bandT = Math.max(1.5, Math.min(3.0, state.ringThickness));
+        const band = buildBandRingGeometry(innerR, bandW, bandT, heightmap, N, state.amplitude, state.finish, bandCirc, bandWSeg);
         jewelryGroup.add(new THREE.Mesh(band, silverMaterial));
       }
 
@@ -3837,6 +4853,12 @@
       let dir;
       if (model.type === 'bandRing') {
         dir = new THREE.Vector3(0.50, 0.45, 0.74).normalize();
+      } else if (model.type === 'flowSignet') {
+        // Iconic 3/4 ring angle showing both top landscape & smooth shoulder continuation!
+        dir = new THREE.Vector3(0.58, 0.38, 0.72).normalize();
+      } else if (model.type === 'block') {
+        // 3/4 angle revealing both chunky rocky front face & side horizontal channel!
+        dir = new THREE.Vector3(0.36, 0.18, 0.91).normalize();
       } else if (model.category === 'ring') {
         dir = new THREE.Vector3(0.48, 0.34, 0.81).normalize();
       } else {
@@ -3892,6 +4914,108 @@
       const cx = size / 2;
       const cy = size / 2 + (model.hasBail ? 10 : 0);
 
+      // Custom luxury thumbnails for Blocks (hanging on thin cord like reference!) and Flow Signets
+      if (model.type === 'block') {
+        // Thin black cord looping down to block sides
+        ctx.strokeStyle = '#33333d';
+        ctx.lineWidth = 2.6;
+        const bw = model.id === 'block_9x33' ? 30 : (model.id === 'block_9x14' ? 46 : 46);
+        const bh = model.id === 'block_9x33' ? 98 : (model.id === 'block_9x14' ? 68 : 46);
+        const by = cy + (model.id === 'block_9x33' ? 8 : 6);
+        const cordY = model.id === 'block_9x9' ? by : (by - bh * 0.25);
+        ctx.beginPath();
+        ctx.moveTo(cx - 56, 6);
+        ctx.quadraticCurveTo(cx - 38, cordY - 6, cx - bw * 0.5, cordY);
+        ctx.moveTo(cx + 56, 6);
+        ctx.quadraticCurveTo(cx + 38, cordY - 6, cx + bw * 0.5, cordY);
+        ctx.stroke();
+
+        // Subtle 3D side edge depth hint
+        ctx.fillStyle = '#4e515c';
+        ctx.fillRect(cx + bw * 0.5 - 1, by - bh * 0.5 + 3, 6, bh - 2);
+        // Little tunnel slot hint on side
+        ctx.fillStyle = '#0a0a0d';
+        ctx.fillRect(cx + bw * 0.5 + 1, cordY - 7, 3.5, 14);
+
+        // Front rocky silver block face
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(cx - bw * 0.5, by - bh * 0.5, bw, bh);
+        const g = ctx.createLinearGradient(cx - bw, by - bh, cx + bw, by + bh);
+        g.addColorStop(0, '#f8f9fc');
+        g.addColorStop(0.5, '#9ea2ae');
+        g.addColorStop(1, '#dce0ea');
+        ctx.fillStyle = g;
+        ctx.fill();
+        ctx.clip();
+        const seed = model.id.length * 13;
+        for (let t = 0; t < 52; t++) {
+          const rx = cx - bw * 0.55 + ((t * 23 + seed) % Math.max(10, bw + 12));
+          const ry = by - bh * 0.55 + ((t * 37 + seed) % Math.max(10, bh + 12));
+          const s = 6 + (t % 9);
+          ctx.fillStyle = (t % 3 === 0) ? 'rgba(255,255,255,0.82)' : (t % 3 === 1 ? 'rgba(22,24,30,0.68)' : 'rgba(175,180,192,0.62)');
+          ctx.beginPath();
+          ctx.moveTo(rx, ry - s);
+          ctx.lineTo(rx + s * 0.9, ry + s * 0.7);
+          ctx.lineTo(rx - s * 0.75, ry + s * 0.55);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+        ctx.strokeStyle = 'rgba(255,255,255,0.42)';
+        ctx.lineWidth = 1.1;
+        ctx.strokeRect(cx - bw * 0.5, by - bh * 0.5, bw, bh);
+        return;
+      }
+
+      if (model.type === 'flowSignet') {
+        // Architectural tilted signet silhouette showing integrated shoulder-to-landscape flow
+        const wFactor = model.id === 'flow_signet_light' ? 0.66 : (model.id === 'flow_signet_classic' ? 0.92 : 1.18);
+        ctx.save();
+        ctx.translate(cx, cy + 4);
+        ctx.rotate(-0.22);
+
+        // Smooth polished shank ellipse
+        const shankGrad = ctx.createLinearGradient(-44, -36, 44, 44);
+        shankGrad.addColorStop(0, '#f4f6fa');
+        shankGrad.addColorStop(0.45, '#595d68');
+        shankGrad.addColorStop(0.75, '#cfd3de');
+        shankGrad.addColorStop(1, '#3b3e47');
+        ctx.strokeStyle = shankGrad;
+        ctx.lineWidth = 10 + wFactor * 5;
+        ctx.beginPath();
+        ctx.ellipse(0, 10, 34, 38, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Integrated top crown merging into shoulders
+        const cw = 32 * wFactor;
+        const ch = 22 + wFactor * 6;
+        ctx.beginPath();
+        ctx.roundRect(-cw * 0.5, -38, cw, ch, 5);
+        const cg = ctx.createLinearGradient(-cw, -38, cw, -12);
+        cg.addColorStop(0, '#ffffff');
+        cg.addColorStop(0.5, '#9ea3b0');
+        cg.addColorStop(1, '#4b4e59');
+        ctx.fillStyle = cg;
+        ctx.fill();
+        ctx.clip();
+
+        for (let t = 0; t < 36; t++) {
+          const rx = -cw * 0.5 + ((t * 17) % Math.max(8, Math.round(cw)));
+          const ry = -38 + ((t * 13) % Math.max(8, Math.round(ch)));
+          const s = 5 + (t % 7);
+          ctx.fillStyle = (t % 3 === 0) ? 'rgba(255,255,255,0.85)' : (t % 3 === 1 ? 'rgba(20,22,28,0.68)' : 'rgba(185,190,202,0.6)');
+          ctx.beginPath();
+          ctx.moveTo(rx, ry - s);
+          ctx.lineTo(rx + s * 0.85, ry + s * 0.65);
+          ctx.lineTo(rx - s * 0.7, ry + s * 0.55);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+        return;
+      }
+
       // Subtle chain arc for pendants
       if (model.hasBail) {
         ctx.strokeStyle = '#2a2a32';
@@ -3936,19 +5060,23 @@
         }
         ctx.closePath();
       } else if (model.category === 'ring' && model.type !== 'bandRing') {
-        // Draw ring shank behind signet face
-        ctx.strokeStyle = '#7e828f';
-        ctx.lineWidth = 11;
+        const isSlim = model.type.startsWith('slim');
+        // Draw ring shank behind signet face (thinner uniform band for slim rings)
+        ctx.strokeStyle = isSlim ? '#9ea2b0' : '#7e828f';
+        ctx.lineWidth = isSlim ? 6.5 : 11;
         ctx.beginPath();
         ctx.ellipse(cx, cy + 12, 44, 34, 0, 0, Math.PI * 2);
         ctx.stroke();
         ctx.beginPath();
         if (model.type === 'signetCircle') ctx.arc(cx, cy - 10, 29, 0, Math.PI * 2);
         else if (model.type === 'signetOval') ctx.ellipse(cx, cy - 10, 25, 32, 0, 0, Math.PI * 2);
+        else if (model.type === 'slimSignetRound') ctx.arc(cx, cy - 14, 21, 0, Math.PI * 2);
+        else if (model.type === 'slimSignetBar') ctx.roundRect(cx - 28, cy - 26, 56, 20, 7);
+        else if (model.type === 'slimSignetRect') ctx.roundRect(cx - 21, cy - 32, 42, 34, 8);
         else ctx.roundRect(cx - 25, cy - 40, 50, 60, 10);
       } else {
-        // Band ring
-        ctx.lineWidth = 22;
+        // Band ring (wide or slim uniform)
+        ctx.lineWidth = model.id === 'slim_band' ? 12 : 22;
         const rg = ctx.createLinearGradient(cx - 50, cy - 30, cx + 50, cy + 30);
         rg.addColorStop(0, '#eef0f5');
         rg.addColorStop(0.35, '#595c66');
@@ -3974,9 +5102,12 @@
 
       // Faceted metallic mountain ridges overlay inside silhouette
       const seed = model.id.charCodeAt(0) + model.id.length * 7;
+      // For pierced tags, leave top ~20% flat for the hole!
+      const flatCutoffY = model.hasHole ? (cy - 22) : -999;
       for (let t = 0; t < 46; t++) {
         const rx = cx - 42 + ((t * 37 + seed * 13) % 88);
         const ry = cy - 42 + ((t * 53 + seed * 19) % 86);
+        if (model.hasHole && ry < flatCutoffY) continue;
         // Diagonal relief cutoff
         if (model.id === 'circle_25' && rx - cx + (ry - cy) < -12) continue;
         const s = 9 + ((t * 17) % 14);
@@ -3991,6 +5122,19 @@
       }
       ctx.restore();
 
+      // Pierced hole visual on thumbnail (real circular cutout near top + bevel ring)
+      if (model.hasHole) {
+        const hy = model.id === 'dogtag_hole' ? cy - 35 : (model.type === 'hex' ? cy - 28 : cy - 31);
+        const hr = model.id === 'dogtag_hole' ? 6.5 : 5.5;
+        ctx.fillStyle = '#08080a';
+        ctx.beginPath();
+        ctx.arc(cx, hy, hr, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+      }
+
       // Crisp specular border
       ctx.strokeStyle = 'rgba(255,255,255,0.35)';
       ctx.lineWidth = 1.2;
@@ -4001,10 +5145,40 @@
       }
     }
 
+    function renderRingSizePills() {
+      const containers = [
+        document.getElementById('ring-size-pills-s1'),
+        document.getElementById('ring-size-pills-s3')
+      ];
+      for (const wrap of containers) {
+        if (!wrap) continue;
+        wrap.innerHTML = '';
+        for (const sz of RING_QUICK_SIZES) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'size-pill-btn' + (Math.abs(state.ringDiameter - sz) < 0.01 ? ' active' : '');
+          b.dataset.size = String(sz);
+          b.textContent = sz % 1 === 0 ? String(sz) : sz.toFixed(1);
+          b.addEventListener('click', () => {
+            state.ringDiameter = sz;
+            syncControlsFromState();
+            rebuildJewelryMesh(false);
+          });
+          wrap.appendChild(b);
+        }
+      }
+    }
+
     function renderModelCatalog() {
       const gridP = document.getElementById('grid-pendants');
+      const gridB = document.getElementById('grid-blocks');
+      const gridH = document.getElementById('grid-pierced');
+      const gridF = document.getElementById('grid-flow-signets');
       const gridR = document.getElementById('grid-rings');
       gridP.innerHTML = '';
+      gridB.innerHTML = '';
+      gridH.innerHTML = '';
+      gridF.innerHTML = '';
       gridR.innerHTML = '';
 
       for (const m of MODELS) {
@@ -4022,12 +5196,21 @@
         renderCardThumbnail(canvas, m);
         btn.addEventListener('click', () => {
           state.modelId = m.id;
+          // Apply model's natural default dimensions when switching models
+          if (typeof m.defaultBandW === 'number') state.ringWidth = m.defaultBandW;
+          if (typeof m.defaultBandT === 'number') state.ringThickness = m.defaultBandT;
+          if (typeof m.defaultHoleD === 'number') state.holeDiameter = m.defaultHoleD;
+          if (typeof m.defaultDepth === 'number') state.blockDepth = m.defaultDepth;
+          if (typeof m.defaultPhiSpan === 'number') state.shoulderWrapDeg = m.defaultPhiSpan;
           document.querySelectorAll('.model-card').forEach(el => el.classList.toggle('selected', el.dataset.id === m.id));
-          updateReticleShape();
-          document.getElementById('ring-size-group').style.display = m.category === 'ring' ? 'block' : 'none';
+          syncControlsFromState();
           rebuildJewelryMesh();
         });
-        (m.category === 'pendant' ? gridP : gridR).appendChild(btn);
+        if (m.category === 'pendant') gridP.appendChild(btn);
+        else if (m.category === 'block') gridB.appendChild(btn);
+        else if (m.category === 'pierced') gridH.appendChild(btn);
+        else if (m.category === 'flowSignet') gridF.appendChild(btn);
+        else gridR.appendChild(btn);
       }
     }
 
@@ -4102,6 +5285,15 @@
         state.lat = c.lat;
         state.lon = c.lng;
         updateElevationReadouts();
+        // Live real-time 3D relief shift while dragging inside the cached DEM buffer!
+        if (state.rawDEM && state.rawSpanKm > 0 && state.demProvider !== 'osm_city') {
+          const cosLat = Math.max(0.2, Math.cos((state.rawCenterLat * Math.PI) / 180));
+          const dLatKm = (c.lat - state.rawCenterLat) * 111.32;
+          const dLonKm = (c.lng - state.rawCenterLon) * 111.32 * cosLat;
+          state.panOffsetX = dLonKm / state.rawSpanKm;
+          state.panOffsetY = -dLatKm / state.rawSpanKm;
+          scheduleRebuild();
+        }
       });
 
       mapInstance.on('moveend', () => {
@@ -4110,9 +5302,15 @@
         state.lon = c.lng;
         if (Date.now() < suppressMapMoveFetch) return;
         clearTimeout(mapMoveTimer);
+        const insideBuffer = state.rawDEM && state.demProvider !== 'osm_city' &&
+          Math.abs(state.panOffsetX || 0) < 0.28 && Math.abs(state.panOffsetY || 0) < 0.28;
+        if (insideBuffer) {
+          // Already updated live from cached DEM buffer — no unnecessary network refetch!
+          return;
+        }
         mapMoveTimer = setTimeout(() => {
           loadRealElevation(state.lat, state.lon, state.captureKm, `${state.lat.toFixed(2)}°, ${state.lon.toFixed(2)}°`);
-        }, 650);
+        }, 420);
       });
     }
 
@@ -4228,16 +5426,28 @@
       }
     }
 
+    function isAnyRingModel(m) {
+      return m && (m.category === 'ring' || m.category === 'flowSignet');
+    }
+
     function updateHUD() {
       const m = MODELS.find(x => x.id === state.modelId) || MODELS[0];
-      const sizeStr = m.category === 'ring' ? `${m.sizeLabel} · Ø${state.ringDiameter}` : m.sizeLabel;
+      const sizeStr = isAnyRingModel(m) ? `${m.sizeLabel} · Ø${state.ringDiameter.toFixed(1)} мм` : m.sizeLabel;
       document.getElementById('hud-title').textContent = `${m.name} · ${sizeStr}`;
       updateSummaryTable();
     }
 
     function updateSummaryTable() {
       const m = MODELS.find(x => x.id === state.modelId) || MODELS[0];
-      document.getElementById('sum-model').textContent = `${m.name} · ${m.sizeLabel}`;
+      let modelDesc = `${m.name} · ${m.sizeLabel}`;
+      if (isAnyRingModel(m)) {
+        modelDesc += ` · Ø${state.ringDiameter.toFixed(1)} мм`;
+      } else if (m.type === 'block') {
+        modelDesc += ` × ${state.blockDepth.toFixed(1)} мм`;
+      } else if (m.hasHole) {
+        modelDesc += ` (отв. ${state.holeDiameter.toFixed(1)} мм)`;
+      }
+      document.getElementById('sum-model').textContent = modelDesc;
       document.getElementById('sum-location').textContent = state.locationName;
       document.getElementById('sum-coords').textContent = `${state.lat.toFixed(4)}, ${state.lon.toFixed(4)}`;
       document.getElementById('sum-amp').textContent = `${state.amplitude.toFixed(1)} мм`;
@@ -4287,8 +5497,31 @@
 
       document.getElementById('chk-invert').checked = state.invert;
 
+      const ringMeta = formatRingMeta(state.ringDiameter);
       document.getElementById('rng-ring-size').value = state.ringDiameter;
       document.getElementById('val-ring-size').textContent = `${state.ringDiameter.toFixed(1)} мм`;
+      document.getElementById('rng-ring-size-s1').value = state.ringDiameter;
+      document.getElementById('val-ring-size-s1').textContent = `${state.ringDiameter.toFixed(1)} мм`;
+      document.getElementById('step1-ring-meta').textContent = ringMeta;
+      document.getElementById('step3-ring-meta').textContent = ringMeta;
+      document.querySelectorAll('.size-pill-btn').forEach(b => {
+        b.classList.toggle('active', Math.abs(parseFloat(b.dataset.size) - state.ringDiameter) < 0.01);
+      });
+
+      document.getElementById('rng-ring-thick').value = state.ringThickness;
+      document.getElementById('val-ring-thick').textContent = `${state.ringThickness.toFixed(1)} мм`;
+      document.getElementById('rng-ring-width').value = state.ringWidth;
+      document.getElementById('val-ring-width').textContent = `${state.ringWidth.toFixed(1)} мм`;
+
+      document.getElementById('rng-hole-diam').value = state.holeDiameter;
+      document.getElementById('val-hole-diam').textContent = `${state.holeDiameter.toFixed(1)} мм`;
+      document.getElementById('rng-hole-relief').value = state.holeReliefPct;
+      document.getElementById('val-hole-relief').textContent = `${state.holeReliefPct}%`;
+
+      document.getElementById('rng-block-depth').value = state.blockDepth;
+      document.getElementById('val-block-depth').textContent = `${state.blockDepth.toFixed(1)} мм`;
+      document.getElementById('rng-shoulder-wrap').value = state.shoulderWrapDeg;
+      document.getElementById('val-shoulder-wrap').textContent = `${state.shoulderWrapDeg}°`;
 
       document.querySelectorAll('.finish-btn').forEach(b => b.classList.toggle('active', b.dataset.finish === state.finish));
       document.querySelectorAll('#quality-grid .quality-btn').forEach(b => b.classList.toggle('active', b.dataset.quality === state.meshQuality));
@@ -4303,7 +5536,13 @@
       dot.style.top = `${Math.max(8, Math.min(92, py))}%`;
 
       const m = MODELS.find(x => x.id === state.modelId) || MODELS[0];
-      document.getElementById('ring-size-group').style.display = m.category === 'ring' ? 'block' : 'none';
+      const isRing = isAnyRingModel(m);
+      document.getElementById('ring-size-group').style.display = isRing ? 'block' : 'none';
+      document.getElementById('step1-ring-box').style.display = isRing ? 'block' : 'none';
+      document.getElementById('row-ring-width').style.display = m.configurableWidth ? 'block' : 'none';
+      document.getElementById('row-shoulder-wrap').style.display = m.type === 'flowSignet' ? 'block' : 'none';
+      document.getElementById('hole-controls-group').style.display = m.hasHole ? 'block' : 'none';
+      document.getElementById('block-controls-group').style.display = m.type === 'block' ? 'block' : 'none';
       updateReticleShape();
     }
 
@@ -4372,6 +5611,12 @@
         rimFade: state.rimFade,
         invert: state.invert,
         ringDiameter: state.ringDiameter,
+        ringThickness: state.ringThickness,
+        ringWidth: state.ringWidth,
+        holeDiameter: state.holeDiameter,
+        holeReliefPct: state.holeReliefPct,
+        blockDepth: state.blockDepth,
+        shoulderWrapDeg: state.shoulderWrapDeg,
         finish: state.finish,
         demProvider: state.demProvider,
         buildingScale: state.buildingScale,
@@ -4512,9 +5757,62 @@
       scheduleRebuild();
     });
 
-    document.getElementById('rng-ring-size').addEventListener('input', (e) => {
-      state.ringDiameter = parseFloat(e.target.value);
-      document.getElementById('val-ring-size').textContent = `${state.ringDiameter.toFixed(1)} мм`;
+    function onRingDiameterInput(val) {
+      state.ringDiameter = parseFloat(val);
+      syncControlsFromState();
+      scheduleRebuild();
+    }
+    document.getElementById('rng-ring-size').addEventListener('input', (e) => onRingDiameterInput(e.target.value));
+    document.getElementById('rng-ring-size-s1').addEventListener('input', (e) => onRingDiameterInput(e.target.value));
+
+    document.getElementById('rng-ring-thick').addEventListener('input', (e) => {
+      state.ringThickness = parseFloat(e.target.value);
+      document.getElementById('val-ring-thick').textContent = `${state.ringThickness.toFixed(1)} мм`;
+      scheduleRebuild();
+    });
+
+    document.getElementById('rng-ring-width').addEventListener('input', (e) => {
+      state.ringWidth = parseFloat(e.target.value);
+      document.getElementById('val-ring-width').textContent = `${state.ringWidth.toFixed(1)} мм`;
+      scheduleRebuild();
+    });
+
+    document.getElementById('rng-hole-diam').addEventListener('input', (e) => {
+      state.holeDiameter = parseFloat(e.target.value);
+      document.getElementById('val-hole-diam').textContent = `${state.holeDiameter.toFixed(1)} мм`;
+      scheduleRebuild();
+    });
+
+    document.getElementById('rng-hole-relief').addEventListener('input', (e) => {
+      state.holeReliefPct = parseInt(e.target.value, 10);
+      document.getElementById('val-hole-relief').textContent = `${state.holeReliefPct}%`;
+      scheduleRebuild();
+    });
+
+    document.getElementById('btn-reset-hole').addEventListener('click', () => {
+      const m = MODELS.find(x => x.id === state.modelId) || MODELS[0];
+      state.holeDiameter = m.defaultHoleD || 3.4;
+      state.holeReliefPct = 82;
+      syncControlsFromState();
+      rebuildJewelryMesh();
+    });
+
+    document.getElementById('rng-block-depth').addEventListener('input', (e) => {
+      state.blockDepth = parseFloat(e.target.value);
+      document.getElementById('val-block-depth').textContent = `${state.blockDepth.toFixed(1)} мм`;
+      scheduleRebuild();
+    });
+
+    document.getElementById('btn-reset-block').addEventListener('click', () => {
+      const m = MODELS.find(x => x.id === state.modelId) || MODELS[0];
+      state.blockDepth = m.defaultDepth || 5.2;
+      syncControlsFromState();
+      rebuildJewelryMesh();
+    });
+
+    document.getElementById('rng-shoulder-wrap').addEventListener('input', (e) => {
+      state.shoulderWrapDeg = parseInt(e.target.value, 10);
+      document.getElementById('val-shoulder-wrap').textContent = `${state.shoulderWrapDeg}°`;
       scheduleRebuild();
     });
 
@@ -4663,6 +5961,7 @@
     // 10. BOOTSTRAP
     // =========================================================================
     renderModelCatalog();
+    renderRingSizePills();
     renderLocationPresets();
     setupXYPad();
     syncControlsFromState();
