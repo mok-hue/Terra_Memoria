@@ -624,13 +624,14 @@
       border: none;
       color: #c8c8d2;
       border-radius: var(--radius-pill);
-      padding: 4px 10px;
-      font-size: 11px;
+      padding: 4px 9px;
+      font-size: 10.5px;
       font-weight: 500;
       font-family: inherit;
       cursor: pointer;
       transition: background 0.16s, color 0.16s;
       line-height: 1.2;
+      white-space: nowrap;
     }
 
     .seg-btn:hover {
@@ -1464,6 +1465,7 @@
                   <button type="button" class="seg-btn active" data-dem="terrarium">Terrarium</button>
                   <button type="button" class="seg-btn" data-dem="openmeteo">Open-Meteo</button>
                   <button type="button" class="seg-btn" data-dem="osm_city">Город 3D</button>
+                  <button type="button" class="seg-btn" data-dem="overture_3d">Overture 3D</button>
                 </div>
               </div>
               <button class="map-fetch-btn" id="btn-pull-dem">Обновить</button>
@@ -1639,6 +1641,30 @@
                   <span class="slider-val" id="val-road-depth">35%</span>
                 </div>
                 <input type="range" id="rng-road-depth" min="0" max="100" step="5" value="35" />
+              </div>
+
+              <div id="overture-extra-controls" style="display: none; margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.07);">
+                <div class="toggle-row">
+                  <div>
+                    <div class="slider-label">Простые блоки (кубики)</div>
+                    <div class="slider-hint">Упрощает дома до ровных параллелепипедов — лучше для 3D-печати</div>
+                  </div>
+                  <label class="switch">
+                    <input type="checkbox" id="chk-simplify-boxes" checked />
+                    <span class="switch-slider"></span>
+                  </label>
+                </div>
+
+                <div class="slider-row" style="margin-top: 10px;">
+                  <div class="slider-header">
+                    <div>
+                      <div class="slider-label">Фильтр мелких построек</div>
+                      <div class="slider-hint">Скрывает сараи/гаражи мельче указанного размера на модели</div>
+                    </div>
+                    <span class="slider-val" id="val-min-bldg">0.25 мм</span>
+                  </div>
+                  <input type="range" id="rng-min-bldg" min="0" max="0.9" step="0.05" value="0.25" />
+                </div>
               </div>
             </div>
 
@@ -1978,13 +2004,16 @@
       rawSpanKm: 36,       // physical width/height of cached DEM buffer (much larger than captureKm!)
       panOffsetX: 0,       // live drag offset relative to rawCenterLon (in -0.5..0.5)
       panOffsetY: 0,       // live drag offset relative to rawCenterLat (in -0.5..0.5)
-      rawBuildings: null,        // Float32Array in meters (for osm_city)
+      rawBuildings: null,        // Float32Array in meters (for osm_city / curved fallback)
       rawRoads: null,            // Float32Array 0..1 (for osm_city)
+      rawVectorBuildings: null,  // Array of { ptsKm: [[dxKm, dyKm]...], heightM, minHeightM } for Overture 3D crisp blocks
       maxBldgHeight: 0,
       buildingCount: 0,
       buildingScale: 1.15,       // 0..2.5
       terrainMix: 30,            // 0..100 %
       roadDepth: 35,             // 0..100 %
+      simplifyBoxes: true,       // Simplify building footprints to crisp oriented parallelepipeds (cubes)
+      minBldgMm: 0.25,           // Drop sub-printable specks smaller than this (mm on jewelry)
       minElev: 2680,
       maxElev: 5642,
       demSource: 'procedural',
@@ -2111,14 +2140,19 @@
       const shiftU = (state.panOffsetX || 0) + (state.offsetX * state.captureKm) * kmToUV;
       const shiftV = (state.panOffsetY || 0) + (state.offsetY * state.captureKm) * kmToUV;
 
-      const isCityMode = state.demProvider === 'osm_city' && state.rawBuildings && state.maxBldgHeight > 0;
+      const activeModel = MODELS.find(m => m.id === state.modelId) || MODELS[0];
+      const useVectorPrisms = state.demProvider === 'overture_3d' &&
+        Array.isArray(state.rawVectorBuildings) && state.rawVectorBuildings.length > 0 &&
+        activeModel.type !== 'flowSignet' && activeModel.type !== 'bandRing';
+      const isCityRasterMode = (state.demProvider === 'osm_city' || (state.demProvider === 'overture_3d' && !useVectorPrisms)) &&
+        state.rawBuildings && state.maxBldgHeight > 0;
 
       // Reference min/max is ALWAYS computed strictly inside the canonical 20x20 mm center window
       // ([-10, +10] mm) so switching from a 20mm circle to a 20x34mm dogtag or 30mm circle
       // keeps EVERY mountain inside the 20mm zone 100% identical in height, slope, and cutoff!
       let refMin = Infinity, refMax = -Infinity;
 
-      if (!isCityMode) {
+      if (!isCityRasterMode) {
         for (let j = 0; j < dim; j++) {
           const yMm = -FIELD_HALF_MM + (j / fieldRes) * (2 * FIELD_HALF_MM);
           const inRefY = Math.abs(yMm) <= 10.0;
@@ -2142,10 +2176,11 @@
           state.maxElev = Math.round(refMax);
         }
         const range = Math.max(1e-5, refMax - refMin);
+        const terrainScaleMul = useVectorPrisms ? (state.terrainMix / 100) * 0.65 : 1.0;
         for (let k = 0; k < grid.length; k++) {
           let h = (grid[k] - refMin) / range;
-          if (state.invert) h = 1.0 - h;
-          grid[k] = Math.max(0, Math.min(1.45, h));
+          if (state.invert && !useVectorPrisms) h = 1.0 - h;
+          grid[k] = Math.max(0, Math.min(1.45, h * terrainScaleMul));
         }
       } else {
         // City 3D composite in physical mm: Terrain + Real OSM Buildings + Recessed Streets/Water
@@ -2498,6 +2533,50 @@
     //     1) OpenFreeMap MVT Tiles -> 2) Official OSM API v0.6 -> 3) Parallel Overpass
     // =========================================================================
     const OPENFREEMAP_TILEJSON = 'https://tiles.openfreemap.org/planet';
+    const OVERTURE_PMTILES_URLS = [
+      'https://overturemaps-extras-us-west-2.s3.us-west-2.amazonaws.com/tiles/2026-11-18.0/buildings.pmtiles',
+      'https://overturemaps-extras-us-west-2.s3.us-west-2.amazonaws.com/tiles/2026-09-23.1/buildings.pmtiles'
+    ];
+    let pmtilesModPromise = null;
+    const pmtilesArchiveCache = new Map();
+
+    async function loadPmtilesLib() {
+      if (pmtilesModPromise) return pmtilesModPromise;
+      const cdns = [
+        'https://cdn.jsdelivr.net/npm/pmtiles@3.2.1/+esm',
+        'https://unpkg.com/pmtiles@3.2.1/dist/index.mjs',
+        'https://esm.sh/pmtiles@3.2.1'
+      ];
+      pmtilesModPromise = (async () => {
+        let lastErr;
+        for (const url of cdns) {
+          try {
+            const mod = await withTimeout(import(url), 5000);
+            if (mod && mod.PMTiles) return mod;
+          } catch (e) { lastErr = e; }
+        }
+        pmtilesModPromise = null;
+        throw lastErr || new Error('PMTiles CDN unavailable');
+      })();
+      return pmtilesModPromise;
+    }
+
+    async function getOvertureArchive() {
+      const mod = await loadPmtilesLib();
+      for (const url of OVERTURE_PMTILES_URLS) {
+        if (pmtilesArchiveCache.has(url)) return pmtilesArchiveCache.get(url);
+        try {
+          const arc = new mod.PMTiles(url);
+          const hdr = await withTimeout(arc.getHeader(), 5500);
+          if (hdr && hdr.maxZoom >= 10) {
+            const entry = { arc, maxZoom: Math.min(14, hdr.maxZoom), url };
+            pmtilesArchiveCache.set(url, entry);
+            return entry;
+          }
+        } catch (e) { /* try next release */ }
+      }
+      throw new Error('Overture PMTiles S3 unavailable');
+    }
     const CORS_OVERPASS_ENDPOINTS = [
       'https://overpass-api.de/api/interpreter',
       'https://lz4.overpass-api.de/api/interpreter',
@@ -2758,6 +2837,13 @@
       if (typeof tags.render_height === 'number' && tags.render_height > 0) {
         return Math.min(450, Math.max(3, tags.render_height));
       }
+      if (typeof tags.height === 'number' && tags.height > 0) {
+        return Math.min(450, Math.max(3, tags.height));
+      }
+      if (typeof tags.num_floors === 'number' && tags.num_floors > 0) {
+        const roofH = (typeof tags.roof_height === 'number' && tags.roof_height > 0) ? tags.roof_height : 1.0;
+        return Math.min(350, Math.max(3.2, tags.num_floors * 3.2 + roofH));
+      }
       if (tags.height) {
         const raw = String(tags.height).replace(',', '.').trim();
         const m = raw.match(/(\d+(?:\.\d+)?)/);
@@ -2897,10 +2983,24 @@
         roadGrid[k] = rPixels[k * 4] / 255;
       }
 
+      const centerLat = (south + north) * 0.5;
+      const centerLon = (west + east) * 0.5;
+      const cosC = Math.max(0.2, Math.cos((centerLat * Math.PI) / 180));
+      const vectorBuildings = [];
+      for (const b of buildings) {
+        if (!b.rings || b.rings.length === 0 || b.rings[0].length < 3) continue;
+        const ptsKm = b.rings[0].map(([lo, la]) => [
+          (lo - centerLon) * 111.32 * cosC,
+          (la - centerLat) * 111.32
+        ]);
+        vectorBuildings.push({ ptsKm, heightM: b.height, minHeightM: 0 });
+      }
+
       return {
         dem: terrainGrid,
         buildings: bldgGrid,
         roads: roadGrid,
+        vectorBuildings,
         buildingCount: buildings.length,
         maxBldgHeight: maxBldgH,
         size: outSize,
@@ -3091,10 +3191,26 @@
         roadGrid[k] = rPixels[k * 4] / 255;
       }
 
+      const vectorBuildings = [];
+      for (const b of buildings) {
+        if (!b.rings || b.rings.length === 0 || b.rings[0].length < 6) continue;
+        const ring = b.rings[0];
+        const ptsKm = [];
+        for (let i = 0; i < ring.length; i += 2) {
+          const dxKm = (b.tx + ring[i] / b.ext - fx) * tileKm;
+          const dyKm = (fy - (b.ty + ring[i + 1] / b.ext)) * tileKm;
+          ptsKm.push([dxKm, dyKm]);
+        }
+        if (ptsKm.length >= 3) {
+          vectorBuildings.push({ ptsKm, heightM: b.height, minHeightM: 0 });
+        }
+      }
+
       return {
         dem: terrainGrid,
         buildings: bldgGrid,
         roads: roadGrid,
+        vectorBuildings,
         buildingCount: buildings.length,
         maxBldgHeight: maxBldgH,
         size: outSize,
@@ -3264,6 +3380,132 @@
       return rasterizeLatLonCity(buildings, roads, waters, { south, north, west, east, effectiveKm }, terrainRes, 'Overpass');
     }
 
+    // TIER 0 (Overture Maps Foundation PMTiles): 2.54B buildings worldwide (OSM + Microsoft ML + Google Open Buildings + Esri!)
+    async function fetchOvertureCity(lat, lon, captureKm, terrainPromise, signal) {
+      const effectiveKm = Math.min(2.6, Math.max(0.25, captureKm));
+      const { arc, maxZoom } = await getOvertureArchive();
+      const z = maxZoom; // typically z=14
+      const cosLat = Math.max(0.2, Math.cos((lat * Math.PI) / 180));
+      const tileKm = (40075 * cosLat) / Math.pow(2, z);
+
+      const fx = lon2tile(lon, z);
+      const fy = lat2tile(lat, z);
+      const halfTiles = Math.max(0.18, (effectiveKm * 2.4 * 0.5) / tileKm);
+
+      const minFx = fx - halfTiles;
+      const maxFx = fx + halfTiles;
+      const minFy = fy - halfTiles;
+      const maxFy = fy + halfTiles;
+
+      const txMin = Math.floor(minFx);
+      const txMax = Math.floor(maxFx);
+      const tyMin = Math.floor(minFy);
+      const tyMax = Math.floor(maxFy);
+
+      const tileCoords = [];
+      for (let ty = tyMin; ty <= tyMax; ty++) {
+        for (let tx = txMin; tx <= txMax; tx++) {
+          if (tileCoords.length < 9) tileCoords.push([tx, ty]);
+        }
+      }
+
+      const wantedLayers = new Set(['building', 'buildings', 'building_part']);
+      const tileJobs = tileCoords.map(async ([tx, ty]) => {
+        const res = await arc.getZxy(z, tx, ty, signal);
+        if (!res || !res.data || res.data.byteLength === 0) return { tx, ty, layers: {} };
+        const raw = await maybeGunzip(new Uint8Array(res.data));
+        const layers = decodeMvtTile(raw, wantedLayers);
+        return { tx, ty, layers };
+      });
+
+      const [terrainRes, settled] = await Promise.all([terrainPromise, Promise.allSettled(tileJobs)]);
+      const okTiles = settled.filter(r => r.status === 'fulfilled').map(r => r.value);
+      if (okTiles.length === 0) throw new Error('Overture PMTiles failed');
+
+      const outSize = 768;
+      const terrainGrid = resampleFloatGrid(terrainRes.dem, terrainRes.size, outSize);
+      const spanF = maxFx - minFx;
+
+      const buildings = [];
+      const vectorBuildings = [];
+      let maxBldgH = 0;
+
+      for (const t of okTiles) {
+        for (const layerName of ['building', 'buildings', 'building_part']) {
+          const bLayer = t.layers[layerName];
+          if (!bLayer) continue;
+          const ext = bLayer.extent || 4096;
+          for (const ft of bLayer.features) {
+            if (ft.type !== 3 || ft.rings.length === 0) continue;
+            const h = parseOsmBuildingHeight(ft.props);
+            const minH = (typeof ft.props.min_height === 'number' && ft.props.min_height > 0) ? ft.props.min_height : 0;
+            if (h > maxBldgH) maxBldgH = h;
+            buildings.push({ tx: t.tx, ty: t.ty, ext, rings: ft.rings, height: h });
+
+            // Extract primary exterior ring in local metric km relative to (lon, lat)
+            const ring = ft.rings[0];
+            if (ring && ring.length >= 6) {
+              const ptsKm = [];
+              for (let i = 0; i < ring.length; i += 2) {
+                const dxKm = (t.tx + ring[i] / ext - fx) * tileKm;
+                const dyKm = (fy - (t.ty + ring[i + 1] / ext)) * tileKm;
+                ptsKm.push([dxKm, dyKm]);
+              }
+              if (ptsKm.length >= 3) {
+                vectorBuildings.push({ ptsKm, heightM: h, minHeightM: minH });
+              }
+            }
+          }
+        }
+      }
+
+      // Also build fallback raster buffer (for curved rings like flowSignet / bandRing)
+      buildings.sort((a, b) => a.height - b.height);
+      const bCanvas = document.createElement('canvas');
+      bCanvas.width = outSize;
+      bCanvas.height = outSize;
+      const bCtx = bCanvas.getContext('2d', { willReadFrequently: true });
+      bCtx.fillStyle = '#000000';
+      bCtx.fillRect(0, 0, outSize, outSize);
+
+      if (maxBldgH > 0) {
+        for (const b of buildings) {
+          const gray = Math.max(14, Math.min(255, Math.round((b.height / maxBldgH) * 255)));
+          bCtx.fillStyle = `rgb(${gray},${gray},${gray})`;
+          bCtx.beginPath();
+          for (const ring of b.rings) {
+            for (let i = 0; i < ring.length; i += 2) {
+              const px = ((b.tx + ring[i] / b.ext - minFx) / spanF) * outSize;
+              const py = ((b.ty + ring[i + 1] / b.ext - minFy) / spanF) * outSize;
+              if (i === 0) bCtx.moveTo(px, py); else bCtx.lineTo(px, py);
+            }
+            bCtx.closePath();
+          }
+          bCtx.fill('evenodd');
+        }
+      }
+
+      const bPixels = bCtx.getImageData(0, 0, outSize, outSize).data;
+      const bldgGrid = new Float32Array(outSize * outSize);
+      const roadGrid = new Float32Array(outSize * outSize);
+      for (let k = 0; k < outSize * outSize; k++) {
+        bldgGrid[k] = (bPixels[k * 4] / 255) * maxBldgH;
+      }
+
+      return {
+        dem: terrainGrid,
+        buildings: bldgGrid,
+        roads: roadGrid,
+        vectorBuildings,
+        buildingCount: vectorBuildings.length,
+        maxBldgHeight: maxBldgH,
+        size: outSize,
+        minElev: terrainRes.minElev,
+        maxElev: terrainRes.maxElev + maxBldgH,
+        source: vectorBuildings.length > 0 ? `Overture 3D (${vectorBuildings.length} зд.)` : 'Overture 3D · рельеф'
+      };
+    }
+
     let demFetchToken = 0;
     let activeFetchController = null;
 
@@ -3275,25 +3517,43 @@
       activeFetchController = new AbortController();
       const signal = activeFetchController.signal;
 
-      const isCity = state.demProvider === 'osm_city';
-      setDemStatus('loading', isCity ? 'Загрузка 3D-квартала...' : 'Загрузка рельефа...');
+      const isOverture = state.demProvider === 'overture_3d';
+      const isCity = state.demProvider === 'osm_city' || isOverture;
+      setDemStatus('loading', isOverture ? 'Загрузка Overture 3D...' : (isCity ? 'Загрузка 3D-квартала...' : 'Загрузка рельефа...'));
       try {
         if (isCity) {
           const effectiveKm = Math.min(2.4, Math.max(0.25, captureKm));
           const terrainPromise = withTimeout(
             fetchTerrariumDEM(lat, lon, effectiveKm).catch(() => fetchOpenMeteoDEM(lat, lon, effectiveKm)),
-            4000
+            4500
           ).catch(() => ({ dem: new Float32Array(320 * 320), size: 320, minElev: 0, maxElev: 0, source: 'Flat' }));
 
           let res = null;
           const errors = [];
 
+          // Tier 0 (Overture 3D mode): Overture Maps global PMTiles (2.54B buildings: OSM + MS + Google + Esri!)
+          if (isOverture) {
+            try {
+              const ovRes = await withTimeout(fetchOvertureCity(lat, lon, captureKm, terrainPromise, signal), 7500);
+              res = ovRes;
+            } catch (e0) {
+              errors.push('Overture: ' + (e0?.message || e0));
+              setDemStatus('loading', 'Overture недоступен · резерв OSM 3D...');
+            }
+          }
+
+          if (token !== demFetchToken) return;
+
           // Tier 1: OpenFreeMap MVT (fastest CDN)
-          try {
-            const ofmRes = await withTimeout(fetchOpenFreeMapCity(lat, lon, captureKm, terrainPromise, signal), 5500);
-            res = ofmRes;
-          } catch (e1) {
-            errors.push('OFM: ' + (e1?.message || e1));
+          if (!res || res.buildingCount === 0) {
+            try {
+              const ofmRes = await withTimeout(fetchOpenFreeMapCity(lat, lon, captureKm, terrainPromise, signal), 5500);
+              if (!res || ofmRes.buildingCount > res.buildingCount) {
+                res = ofmRes;
+              }
+            } catch (e1) {
+              errors.push('OFM: ' + (e1?.message || e1));
+            }
           }
 
           if (token !== demFetchToken) return;
@@ -3342,6 +3602,7 @@
           state.panOffsetY = 0;
           state.rawBuildings = res.buildings;
           state.rawRoads = res.roads;
+          state.rawVectorBuildings = res.vectorBuildings || [];
           state.buildingCount = res.buildingCount;
           state.maxBldgHeight = res.maxBldgHeight;
           state.minElev = Math.round(res.minElev);
@@ -3363,6 +3624,7 @@
         // Standard terrain DEM modes
         state.rawBuildings = null;
         state.rawRoads = null;
+        state.rawVectorBuildings = null;
         state.buildingCount = 0;
         state.maxBldgHeight = 0;
 
@@ -4680,6 +4942,407 @@
     }
 
     // =========================================================================
+    // 5B. CRISP VECTOR 3D BUILDING BLOCKS / PRISMS ENGINE (OVERTURE 3D MODE)
+    //     Renders buildings as ultra-clean watertight 3D cubes / parallelepipeds
+    //     (via Minimum-Area OBB) or exact polygon prisms embedded into the terrain!
+    // =========================================================================
+    function computeConvexHull2D(pts) {
+      if (pts.length <= 2) return pts.slice();
+      const sorted = pts.slice().sort((a, b) => (a[0] !== b[0] ? a[0] - b[0] : a[1] - b[1]));
+      const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+      const lower = [];
+      for (const p of sorted) {
+        while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop();
+        lower.push(p);
+      }
+      const upper = [];
+      for (let i = sorted.length - 1; i >= 0; i--) {
+        const p = sorted[i];
+        while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop();
+        upper.push(p);
+      }
+      lower.pop();
+      upper.pop();
+      return lower.concat(upper);
+    }
+
+    function computeMinAreaOBB(pts) {
+      const hull = computeConvexHull2D(pts);
+      const n = hull.length;
+      if (n < 3) return null;
+      let bestArea = Infinity;
+      let bestRect = null;
+      let bestDims = [0, 0];
+
+      for (let i = 0; i < n; i++) {
+        const p0 = hull[i];
+        const p1 = hull[(i + 1) % n];
+        const dx = p1[0] - p0[0];
+        const dy = p1[1] - p0[1];
+        const len = Math.hypot(dx, dy);
+        if (len < 1e-7) continue;
+        const ux = dx / len, uy = dy / len;
+        const vx = -uy, vy = ux;
+        let minU = Infinity, maxU = -Infinity, minV = Infinity, maxV = -Infinity;
+        for (let k = 0; k < n; k++) {
+          const px = hull[k][0], py = hull[k][1];
+          const pu = px * ux + py * uy;
+          const pv = px * vx + py * vy;
+          if (pu < minU) minU = pu;
+          if (pu > maxU) maxU = pu;
+          if (pv < minV) minV = pv;
+          if (pv > maxV) maxV = pv;
+        }
+        const du = maxU - minU;
+        const dv = maxV - minV;
+        const area = du * dv;
+        if (area < bestArea) {
+          bestArea = area;
+          bestDims = [du, dv];
+          bestRect = [
+            [minU * ux + minV * vx, minU * uy + minV * vy],
+            [maxU * ux + minV * vx, maxU * uy + minV * vy],
+            [maxU * ux + maxV * vx, maxU * uy + maxV * vy],
+            [minU * ux + maxV * vx, minU * uy + maxV * vy]
+          ];
+        }
+      }
+      return bestRect ? { ring: bestRect, w: bestDims[0], h: bestDims[1] } : null;
+    }
+
+    function polySignedArea2D(ring) {
+      let s = 0;
+      const n = ring.length;
+      for (let i = 0; i < n; i++) {
+        const a = ring[i], b = ring[(i + 1) % n];
+        s += a[0] * b[1] - b[0] * a[1];
+      }
+      return s * 0.5;
+    }
+
+    // Sutherland-Hodgman clip of subject polygon against a CCW convex clip polygon
+    function clipPolyToConvex(subject, clipPoly) {
+      let output = subject;
+      const m = clipPoly.length;
+      for (let e = 0; e < m; e++) {
+        if (output.length === 0) return [];
+        const cp1 = clipPoly[e];
+        const cp2 = clipPoly[(e + 1) % m];
+        const ex = cp2[0] - cp1[0];
+        const ey = cp2[1] - cp1[1];
+        const inside = (p) => ex * (p[1] - cp1[1]) - ey * (p[0] - cp1[0]) >= -1e-6;
+        const intersect = (s, p) => {
+          const sx = p[0] - s[0], sy = p[1] - s[1];
+          const denom = ex * sy - ey * sx;
+          if (Math.abs(denom) < 1e-9) return p;
+          const t = ((cp1[0] - s[0]) * ey - (cp1[1] - s[1]) * ex) / (-denom);
+          return [s[0] + t * sx, s[1] + t * sy];
+        };
+        const input = output;
+        output = [];
+        let s = input[input.length - 1];
+        let sIn = inside(s);
+        for (let i = 0; i < input.length; i++) {
+          const p = input[i];
+          const pIn = inside(p);
+          if (pIn) {
+            if (!sIn) output.push(intersect(s, p));
+            output.push(p);
+          } else if (sIn) {
+            output.push(intersect(s, p));
+          }
+          s = p;
+          sIn = pIn;
+        }
+      }
+      // Deduplicate consecutive near-identical vertices
+      const cleaned = [];
+      for (let i = 0; i < output.length; i++) {
+        const cur = output[i];
+        const prev = cleaned.length > 0 ? cleaned[cleaned.length - 1] : null;
+        if (!prev || Math.hypot(cur[0] - prev[0], cur[1] - prev[1]) > 1e-4) {
+          cleaned.push(cur);
+        }
+      }
+      if (cleaned.length > 1) {
+        const first = cleaned[0], last = cleaned[cleaned.length - 1];
+        if (Math.hypot(first[0] - last[0], first[1] - last[1]) <= 1e-4) cleaned.pop();
+      }
+      return cleaned.length >= 3 ? cleaned : [];
+    }
+
+    // Zero-dependency ear-clipping triangulation for arbitrary simple CCW 2D polygon
+    function triangulateSimpleCCW(ring) {
+      const n = ring.length;
+      if (n < 3) return [];
+      if (n === 3) return [[0, 1, 2]];
+      if (n === 4) {
+        // Convex quad fast path
+        return [[0, 1, 2], [0, 2, 3]];
+      }
+      const idx = [];
+      for (let i = 0; i < n; i++) idx.push(i);
+      const tris = [];
+      const cross2 = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+      const ptInTri = (p, a, b, c) =>
+        cross2(a, b, p) >= -1e-7 && cross2(b, c, p) >= -1e-7 && cross2(c, a, p) >= -1e-7;
+
+      let guard = n * n + 8;
+      while (idx.length > 3 && guard-- > 0) {
+        let earFound = false;
+        const m = idx.length;
+        for (let i = 0; i < m; i++) {
+          const ia = idx[(i - 1 + m) % m];
+          const ib = idx[i];
+          const ic = idx[(i + 1) % m];
+          const a = ring[ia], b = ring[ib], c = ring[ic];
+          if (cross2(a, b, c) <= 1e-7) continue;
+          let blocked = false;
+          for (let j = 0; j < m; j++) {
+            const ij = idx[j];
+            if (ij === ia || ij === ib || ij === ic) continue;
+            if (ptInTri(ring[ij], a, b, c)) { blocked = true; break; }
+          }
+          if (!blocked) {
+            tris.push([ia, ib, ic]);
+            idx.splice(i, 1);
+            earFound = true;
+            break;
+          }
+        }
+        if (!earFound) break;
+      }
+      if (idx.length === 3) tris.push([idx[0], idx[1], idx[2]]);
+      return tris;
+    }
+
+    // Build CCW convex 2D clip polygon matching the exact jewelry footprint (+ optional pierced hole cap!)
+    function getModelClipPolygonMm(model, holeZoneY = null) {
+      const pts = [];
+      const rimInset = 1.0 - (state.rimFade / 100) * 0.45;
+      if (model.type === 'circle' || model.type === 'signetCircle' || model.type === 'slimSignetRound') {
+        const r = (model.radius || model.faceR) * 0.996 * rimInset;
+        const segs = 36;
+        for (let k = 0; k < segs; k++) {
+          const a = (k / segs) * Math.PI * 2;
+          pts.push([Math.cos(a) * r, Math.sin(a) * r]);
+        }
+      } else if (model.type === 'signetOval') {
+        const rx = model.faceRx * 0.996 * rimInset;
+        const ry = model.faceRy * 0.996 * rimInset;
+        const segs = 36;
+        for (let k = 0; k < segs; k++) {
+          const a = (k / segs) * Math.PI * 2;
+          pts.push([Math.cos(a) * rx, Math.sin(a) * ry]);
+        }
+      } else if (model.type === 'hex') {
+        const r = model.radius * 0.99 * rimInset;
+        const segs = 24;
+        for (let k = 0; k < segs; k++) {
+          const ang = (k / segs) * Math.PI * 2;
+          const sector = Math.PI / 3;
+          const localA = ((ang - Math.PI / 2) % sector + sector) % sector - sector / 2;
+          const hexR = (r * Math.cos(Math.PI / 6)) / Math.cos(localA);
+          const sr = hexR * 0.94 + r * 0.92 * 0.06;
+          pts.push([Math.cos(ang) * sr, Math.sin(ang) * sr]);
+        }
+      } else if (model.type === 'block') {
+        const hw = model.w * 0.5 * 0.996 * rimInset;
+        const hh = model.h * 0.5 * 0.996 * rimInset;
+        pts.push([-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]);
+      } else {
+        // roundedRect / signetRect / slimSignetBar / slimSignetRect
+        const hw = (model.hw || model.faceHw) * 0.996 * rimInset;
+        const hh = (model.hh || model.faceHh) * 0.996 * rimInset;
+        const cr = Math.min(model.cr || model.faceCr || 1.5, hw * 0.9, hh * 0.9);
+        const ix = hw - cr, iy = hh - cr;
+        const corners = [
+          [ ix, -iy, -Math.PI * 0.5, 0],
+          [ ix,  iy,  0,             Math.PI * 0.5],
+          [-ix,  iy,  Math.PI * 0.5, Math.PI],
+          [-ix, -iy,  Math.PI,       Math.PI * 1.5]
+        ];
+        const q = 6;
+        for (const [cx, cy, a0, a1] of corners) {
+          for (let k = 0; k <= q; k++) {
+            const a = a0 + (k / q) * (a1 - a0);
+            pts.push([cx + Math.cos(a) * cr, cy + Math.sin(a) * cr]);
+          }
+        }
+      }
+
+      // If pierced tag with through-hole, slice off the top flat collar zone cleanly!
+      if (typeof holeZoneY === 'number') {
+        const yCap = holeZoneY - 0.5;
+        const halfPlaneBox = [[-50, -50], [50, -50], [50, yCap], [-50, yCap]];
+        return clipPolyToConvex(pts, halfPlaneBox);
+      }
+      return pts;
+    }
+
+    // Build single merged 100% watertight crisp vector 3D buildings mesh sitting embedded on terrain!
+    function buildVectorBuildingsGeometry(model, surfaceZOffset, baseBackZ, sampleMm, terrainAmp, finish, holeZoneY = null) {
+      const vecs = state.rawVectorBuildings;
+      if (!vecs || vecs.length === 0) return null;
+
+      const clipPoly = getModelClipPolygonMm(model, holeZoneY);
+      if (!clipPoly || clipPoly.length < 3) return null;
+
+      // Bounding box of clip polygon for super-fast spatial culling
+      let minCX = Infinity, maxCX = -Infinity, minCY = Infinity, maxCY = -Infinity;
+      for (const p of clipPoly) {
+        if (p[0] < minCX) minCX = p[0];
+        if (p[0] > maxCX) maxCX = p[0];
+        if (p[1] < minCY) minCY = p[1];
+        if (p[1] > maxCY) maxCY = p[1];
+      }
+
+      const kmPerMm = state.captureKm / 20.0;
+      const mmPerKm = 1.0 / kmPerMm;
+      const rawSpanKm = Math.max(0.1, state.rawSpanKm || (state.captureKm * 2.4));
+
+      // Inverse transform matching buildPhysicalTerrainField EXACTLY!
+      const shiftKmX = (state.panOffsetX || 0) * rawSpanKm + state.offsetX * state.captureKm;
+      const shiftKmY = -(state.panOffsetY || 0) * rawSpanKm - state.offsetY * state.captureKm;
+      const rad = (state.rotationDeg * Math.PI) / 180;
+      const cosR = Math.cos(rad);
+      const sinR = Math.sin(rad);
+
+      const maxH = Math.max(12.0, state.maxBldgHeight || 30.0);
+      const hScaleMm = (state.amplitude * 0.92 * state.buildingScale) / maxH;
+      const minDimMm = Math.max(0.08, state.minBldgMm);
+      const simplify = !!state.simplifyBoxes;
+
+      const positions = [];
+      const colors = [];
+      const indices = [];
+
+      const [roofR, roofG, roofB] = getReliefColor(0.95, finish);
+      const [wallR, wallG, wallB] = getReliefColor(0.68, finish);
+      let renderedCount = 0;
+
+      for (let bIdx = 0; bIdx < vecs.length; bIdx++) {
+        const b = vecs[bIdx];
+        const src = b.ptsKm;
+        if (!src || src.length < 3) continue;
+
+        // Transform building polygon from km into jewelry physical (xMm, yMm)
+        const mmPts = new Array(src.length);
+        let bMinX = Infinity, bMaxX = -Infinity, bMinY = Infinity, bMaxY = -Infinity;
+        for (let k = 0; k < src.length; k++) {
+          const rxMm = (src[k][0] - shiftKmX) * mmPerKm;
+          const ryMm = (src[k][1] - shiftKmY) * mmPerKm;
+          const xMm =  rxMm * cosR + ryMm * sinR;
+          const yMm = -rxMm * sinR + ryMm * cosR;
+          mmPts[k] = [xMm, yMm];
+          if (xMm < bMinX) bMinX = xMm;
+          if (xMm > bMaxX) bMaxX = xMm;
+          if (yMm < bMinY) bMinY = yMm;
+          if (yMm > bMaxY) bMaxY = yMm;
+        }
+
+        // Fast AABB reject outside jewelry outline
+        if (bMaxX < minCX || bMinX > maxCX || bMaxY < minCY || bMinY > maxCY) continue;
+
+        // Optional simplification to crisp oriented rectangular block (кубик / параллелепипед)!
+        let poly = mmPts;
+        if (simplify) {
+          const obb = computeMinAreaOBB(mmPts);
+          if (!obb) continue;
+          if (Math.min(obb.w, obb.h) < minDimMm) continue;
+          poly = obb.ring;
+        } else {
+          if (Math.min(bMaxX - bMinX, bMaxY - bMinY) < minDimMm) continue;
+          if (polySignedArea2D(poly) < 0) poly = poly.slice().reverse();
+        }
+
+        // Clip cleanly to exact jewelry boundary (razor-sharp edge slice!)
+        const clipped = clipPolyToConvex(poly, clipPoly);
+        if (clipped.length < 3) continue;
+        const area = Math.abs(polySignedArea2D(clipped));
+        if (area < minDimMm * minDimMm * 0.45) continue;
+
+        const ring = polySignedArea2D(clipped) < 0 ? clipped.reverse() : clipped;
+        const roofTris = triangulateSimpleCCW(ring);
+        if (roofTris.length === 0) continue;
+
+        // Sample underlying terrain height at corners so block embeds solidly into slopes with zero gaps!
+        let minGroundZ = Infinity, sumGroundZ = 0;
+        for (let k = 0; k < ring.length; k++) {
+          const gz = surfaceZOffset + sampleMm(ring[k][0], ring[k][1]) * terrainAmp;
+          if (gz < minGroundZ) minGroundZ = gz;
+          sumGroundZ += gz;
+        }
+        const avgGroundZ = sumGroundZ / ring.length;
+        const bldgH = Math.max(0.28, b.heightM * hScaleMm);
+        const zBot = Math.max(baseBackZ + 0.35, minGroundZ - 0.55);
+        const zTop = Math.max(zBot + 0.25, avgGroundZ + bldgH);
+
+        // Height-based subtle tint so tall skyscrapers gleam brighter than low roofs
+        const hNorm = Math.min(1.0, b.heightM / maxH);
+        const [rR, rG, rB] = getReliefColor(0.55 + hNorm * 0.45, finish);
+        const [wR, wG, wB] = getReliefColor(0.32 + hNorm * 0.38, finish);
+
+        const n = ring.length;
+
+        // 1. Flat Roof (+Z normal)
+        const rStart = positions.length / 3;
+        for (let k = 0; k < n; k++) {
+          positions.push(ring[k][0], ring[k][1], zTop);
+          colors.push(rR, rG, rB);
+        }
+        for (let t = 0; t < roofTris.length; t++) {
+          const tri = roofTris[t];
+          indices.push(rStart + tri[0], rStart + tri[1], rStart + tri[2]);
+        }
+
+        // 2. Embedded Flat Floor (-Z normal, makes every building a 100% closed watertight solid!)
+        const fStart = positions.length / 3;
+        for (let k = 0; k < n; k++) {
+          positions.push(ring[k][0], ring[k][1], zBot);
+          colors.push(wR, wG, wB);
+        }
+        for (let t = 0; t < roofTris.length; t++) {
+          const tri = roofTris[t];
+          indices.push(fStart + tri[0], fStart + tri[2], fStart + tri[1]);
+        }
+
+        // 3. Dedicated 90° Vertical Walls (4 unshared vertices per wall -> razor-sharp architectural edges!)
+        for (let k = 0; k < n; k++) {
+          const p0 = ring[k];
+          const p1 = ring[(k + 1) % n];
+          const wStart = positions.length / 3;
+          positions.push(
+            p0[0], p0[1], zBot,
+            p1[0], p1[1], zBot,
+            p1[0], p1[1], zTop,
+            p0[0], p0[1], zTop
+          );
+          colors.push(
+            wR, wG, wB,
+            wR, wG, wB,
+            rR * 0.94, rG * 0.94, rB * 0.94,
+            rR * 0.94, rG * 0.94, rB * 0.94
+          );
+          indices.push(
+            wStart, wStart + 1, wStart + 2,
+            wStart, wStart + 2, wStart + 3
+          );
+        }
+        renderedCount++;
+      }
+
+      if (renderedCount === 0 || indices.length === 0) return null;
+
+      const geom = new THREE.BufferGeometry();
+      geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geom.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      geom.setIndex(indices);
+      geom.computeVertexNormals();
+      return geom;
+    }
+
+    // =========================================================================
     // 6. THREE.JS LUXURY SILVER STUDIO RENDERER
     // =========================================================================
     const container = document.getElementById('three-container');
@@ -4936,6 +5599,46 @@
         const bandT = Math.max(1.5, Math.min(3.0, state.ringThickness));
         const band = buildBandRingGeometry(innerR, bandW, bandT, sampleMm, state.amplitude, state.finish, bandCirc, bandWSeg);
         jewelryGroup.add(new THREE.Mesh(band, silverMaterial));
+      }
+
+      // In Overture 3D mode, attach crisp watertight vector building cubes/prisms directly onto the terrain plate!
+      if (state.demProvider === 'overture_3d' && Array.isArray(state.rawVectorBuildings) && state.rawVectorBuildings.length > 0 &&
+          model.type !== 'flowSignet' && model.type !== 'bandRing') {
+        let surfZ = 0, backZ = -1.0, tAmp = state.amplitude, hZoneY = null;
+        if (model.type === 'block') {
+          const depth = Math.max(4.0, Math.min(7.5, state.blockDepth));
+          surfZ = depth * 0.5;
+          backZ = -depth * 0.5;
+        } else if (model.hasHole) {
+          const topY = model.type === 'hex' ? model.radius * 0.995 : model.hh;
+          const botY = -topY;
+          const holeR = Math.min(2.4, Math.max(1.1, state.holeDiameter * 0.5));
+          const holeY = Math.min(model.holeY, topY - holeR - 1.45);
+          hZoneY = Math.min(botY + (topY - botY) * (state.holeReliefPct / 100), holeY - holeR - 0.9);
+          surfZ = model.thickness * 0.5;
+          backZ = -model.thickness * 0.5;
+        } else if (model.type === 'signetCircle' || model.type === 'signetOval' || model.type === 'signetRect') {
+          const innerR = state.ringDiameter * 0.5;
+          const baseT = Math.max(1.5, Math.min(3.0, state.ringThickness));
+          const topZ = innerR + baseT + 2.15;
+          surfZ = (topZ - 0.55) + 1.35 * 0.5;
+          backZ = (topZ - 0.55) - 1.35 * 0.5;
+          tAmp = state.amplitude * 0.85;
+        } else if (model.type === 'slimSignetRound' || model.type === 'slimSignetBar' || model.type === 'slimSignetRect') {
+          const innerR = state.ringDiameter * 0.5;
+          const bandT = Math.max(1.5, Math.min(3.0, state.ringThickness));
+          const topPlaneZ = innerR + bandT + 0.35;
+          surfZ = topPlaneZ;
+          backZ = topPlaneZ - 0.9;
+          tAmp = state.amplitude * 0.72;
+        } else {
+          surfZ = model.thickness * 0.5;
+          backZ = -model.thickness * 0.5;
+        }
+        const bldgGeom = buildVectorBuildingsGeometry(model, surfZ, backZ, sampleMm, tAmp, state.finish, hZoneY);
+        if (bldgGeom) {
+          jewelryGroup.add(new THREE.Mesh(bldgGeom, silverMaterial));
+        }
       }
 
       updateElevationReadouts();
@@ -5508,13 +6211,13 @@
           state.offsetY = 0;
           let targetZoom = 11;
           if (p.mode === 'osm_city') {
-            state.demProvider = 'osm_city';
-            state.smooth = 0;
+            if (state.demProvider !== 'overture_3d') state.demProvider = 'osm_city';
+            state.smooth = state.demProvider === 'overture_3d' ? 1 : 0;
             state.cutoff = 0;
             state.peakRound = 0;
             targetZoom = 15;
             if (mapInstance) setBasemapLayer('streets');
-          } else if (state.demProvider === 'osm_city') {
+          } else if (state.demProvider === 'osm_city' || state.demProvider === 'overture_3d') {
             state.demProvider = 'terrarium';
             state.smooth = 1;
             state.cutoff = 0;
@@ -5540,7 +6243,7 @@
         const lon = parseFloat(coordMatch[2]);
         if (Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
           state.lat = lat; state.lon = lon; state.locationName = `${lat.toFixed(3)}, ${lon.toFixed(3)}`;
-          moveMapProgrammatically(lat, lon, state.demProvider === 'osm_city' ? 15 : 11);
+          moveMapProgrammatically(lat, lon, (state.demProvider === 'osm_city' || state.demProvider === 'overture_3d') ? 15 : 11);
           loadRealElevation(lat, lon, state.captureKm, state.locationName);
           return;
         }
@@ -5565,7 +6268,7 @@
         state.offsetX = 0;
         state.offsetY = 0;
         syncControlsFromState();
-        moveMapProgrammatically(lat, lon, state.demProvider === 'osm_city' ? 15 : 11);
+        moveMapProgrammatically(lat, lon, (state.demProvider === 'osm_city' || state.demProvider === 'overture_3d') ? 15 : 11);
         loadRealElevation(lat, lon, state.captureKm, shortName);
       } catch (e) {
         showToast('Ошибка поиска (проверьте интернет)');
@@ -5652,8 +6355,17 @@
       document.getElementById('val-terrain-mix').textContent = `${state.terrainMix}%`;
       document.getElementById('rng-road-depth').value = state.roadDepth;
       document.getElementById('val-road-depth').textContent = `${state.roadDepth}%`;
+      const isAnyCity = state.demProvider === 'osm_city' || state.demProvider === 'overture_3d';
       const cityGroup = document.getElementById('city-controls-group');
-      if (cityGroup) cityGroup.style.display = state.demProvider === 'osm_city' ? 'block' : 'none';
+      if (cityGroup) cityGroup.style.display = isAnyCity ? 'block' : 'none';
+      const ovExtra = document.getElementById('overture-extra-controls');
+      if (ovExtra) ovExtra.style.display = state.demProvider === 'overture_3d' ? 'block' : 'none';
+      const chkBoxes = document.getElementById('chk-simplify-boxes');
+      if (chkBoxes) chkBoxes.checked = !!state.simplifyBoxes;
+      const rngMinB = document.getElementById('rng-min-bldg');
+      if (rngMinB) rngMinB.value = state.minBldgMm;
+      const valMinB = document.getElementById('val-min-bldg');
+      if (valMinB) valMinB.textContent = `${state.minBldgMm.toFixed(2)} мм`;
 
       document.getElementById('rng-rotation').value = state.rotationDeg;
       document.getElementById('val-rotation').textContent = `${state.rotationDeg}°`;
@@ -5800,6 +6512,8 @@
         buildingScale: state.buildingScale,
         terrainMix: state.terrainMix,
         roadDepth: state.roadDepth,
+        simplifyBoxes: state.simplifyBoxes,
+        minBldgMm: state.minBldgMm,
         meshQuality: state.meshQuality
       };
       const hash = '#cfg=' + btoa(encodeURIComponent(JSON.stringify(payload)));
@@ -6051,24 +6765,29 @@
     document.querySelectorAll('#dem-source-toggle .seg-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         const prev = state.demProvider;
+        const wasCity = prev === 'osm_city' || prev === 'overture_3d';
         state.demProvider = btn.dataset.dem;
-        if (state.demProvider === 'osm_city' && prev !== 'osm_city') {
-          // Smart city zoom & crisp wall settings
+        const nowCity = state.demProvider === 'osm_city' || state.demProvider === 'overture_3d';
+        if (nowCity && !wasCity) {
           if (state.captureKm > 2.0) state.captureKm = 0.65;
-          state.smooth = 0;
+          state.smooth = state.demProvider === 'overture_3d' ? 1 : 0;
           state.cutoff = 0;
           state.peakRound = 0;
           if (mapInstance) {
             if (mapInstance.getZoom() < 14) moveMapProgrammatically(state.lat, state.lon, 15);
             setBasemapLayer('streets');
           }
-          showToast('Режим 3D-квартала OSM · приблизьте к городу');
-        } else if (state.demProvider !== 'osm_city' && prev === 'osm_city') {
+          showToast(state.demProvider === 'overture_3d'
+            ? 'Overture 3D · дома как чёткие 3D-блоки поверх рельефа'
+            : 'Режим 3D-квартала OSM · приблизьте к городу');
+        } else if (!nowCity && wasCity) {
           if (state.captureKm < 2.0) state.captureKm = 12;
           state.smooth = 1;
           state.cutoff = 0;
           state.peakRound = 15;
           if (mapInstance && mapInstance.getZoom() > 13) moveMapProgrammatically(state.lat, state.lon, 11);
+        } else if (state.demProvider === 'overture_3d') {
+          showToast('Overture 3D · дома как чёткие 3D-блоки поверх рельефа');
         }
         syncControlsFromState();
         loadRealElevation(state.lat, state.lon, state.captureKm, state.locationName);
@@ -6091,10 +6810,21 @@
       document.getElementById('val-road-depth').textContent = `${state.roadDepth}%`;
       scheduleRebuild();
     });
+    document.getElementById('chk-simplify-boxes').addEventListener('change', (e) => {
+      state.simplifyBoxes = e.target.checked;
+      scheduleRebuild();
+    });
+    document.getElementById('rng-min-bldg').addEventListener('input', (e) => {
+      state.minBldgMm = parseFloat(e.target.value);
+      document.getElementById('val-min-bldg').textContent = `${state.minBldgMm.toFixed(2)} мм`;
+      scheduleRebuild();
+    });
     document.getElementById('btn-reset-city').addEventListener('click', () => {
       state.buildingScale = 1.15;
       state.terrainMix = 30;
       state.roadDepth = 35;
+      state.simplifyBoxes = true;
+      state.minBldgMm = 0.25;
       syncControlsFromState();
       rebuildJewelryMesh();
     });
