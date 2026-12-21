@@ -2060,6 +2060,11 @@
       }
       state.rawSize = size;
       state.rawDEM = data;
+      state.rawCenterLat = seedLat;
+      state.rawCenterLon = seedLon;
+      state.rawSpanKm = state.captureKm * 5.0;
+      state.panOffsetX = 0;
+      state.panOffsetY = 0;
       state.minElev = Math.round(minV);
       state.maxElev = Math.round(maxV);
       state.demSource = 'procedural';
@@ -2079,73 +2084,97 @@
       return (v00 * (1 - tx) + v10 * tx) * (1 - ty) + (v01 * (1 - tx) + v11 * tx) * ty;
     }
 
-    // Build processed [0..1] heightmap grid of resolution (N+1)x(N+1)
-    // Uses physical model aspect (scaleX, scaleY) so switching from a 20mm circle to a 20x34mm dogtag
-    // EXPANDS the sampled map region rather than stretching the terrain!
-    function buildProcessedHeightmap(N, scaleX = 1.0, scaleY = 1.0) {
-      const dim = N + 1;
-      let grid = new Float32Array(dim * dim);
+    // =========================================================================
+    // 3B. UNIFIED PHYSICAL-COORDINATE TERRAIN FIELD (MODEL-INVARIANT!)
+    //     Covers [-FIELD_HALF_MM, +FIELD_HALF_MM] in true jewelry millimeters
+    //     where 20.0 mm == state.captureKm. Switching between Circle 20mm,
+    //     Dogtag 20x34mm, Circle 30mm, Blocks, and Flow Signets NEVER stretches
+    //     or rescales terrain — it strictly cuts or expands the physical map!
+    // =========================================================================
+    const FIELD_HALF_MM = 20.0; // 40 mm x 40 mm physical workspace (covers every model up to 34mm+!)
+
+    function buildPhysicalTerrainField(isInteractivePreview = false) {
+      const fieldRes = isInteractivePreview ? 256 : 512;
+      const dim = fieldRes + 1;
+      const grid = new Float32Array(dim * dim);
+
       const rad = (state.rotationDeg * Math.PI) / 180;
       const cosR = Math.cos(rad);
       const sinR = Math.sin(rad);
       const S = state.rawSize;
 
-      // Compute viewport-to-buffer crop ratio dynamically for live panning
-      const baseRatio = state.rawSpanKm > 0 ? Math.min(0.88, Math.max(0.28, state.captureKm / state.rawSpanKm)) : 0.66;
-      const cropX = baseRatio * scaleX;
-      const cropY = baseRatio * scaleY;
-      const shiftX = state.offsetX * baseRatio + (state.panOffsetX || 0);
-      const shiftY = state.offsetY * baseRatio + (state.panOffsetY || 0);
+      const rawSpanKm = Math.max(0.1, state.rawSpanKm || (state.captureKm * 5.0));
+      const kmPerMm = state.captureKm / 20.0;
+      const kmToUV = 1.0 / rawSpanKm;
+
+      // Combine live map pan offset + manual XY pad offset in cached-buffer UV coordinates
+      const shiftU = (state.panOffsetX || 0) + (state.offsetX * state.captureKm) * kmToUV;
+      const shiftV = (state.panOffsetY || 0) + (state.offsetY * state.captureKm) * kmToUV;
+
       const isCityMode = state.demProvider === 'osm_city' && state.rawBuildings && state.maxBldgHeight > 0;
 
+      // Reference min/max is ALWAYS computed strictly inside the canonical 20x20 mm center window
+      // ([-10, +10] mm) so switching from a 20mm circle to a 20x34mm dogtag or 30mm circle
+      // keeps EVERY mountain inside the 20mm zone 100% identical in height, slope, and cutoff!
+      let refMin = Infinity, refMax = -Infinity;
+
       if (!isCityMode) {
-        let minV = Infinity, maxV = -Infinity;
         for (let j = 0; j < dim; j++) {
-          const ny = (j / N) * 2 - 1;
+          const yMm = -FIELD_HALF_MM + (j / fieldRes) * (2 * FIELD_HALF_MM);
+          const inRefY = Math.abs(yMm) <= 10.0;
           for (let i = 0; i < dim; i++) {
-            const nx = (i / N) * 2 - 1;
-            const sx = nx * cropX * 0.5;
-            const sy = ny * cropY * 0.5;
-            const rx = (sx * cosR - sy * sinR) + 0.5 + shiftX;
-            const ry = -(sx * sinR + sy * cosR) + 0.5 + shiftY;
-            const h = sampleBufferBilinear(state.rawDEM, S, rx, ry);
+            const xMm = -FIELD_HALF_MM + (i / fieldRes) * (2 * FIELD_HALF_MM);
+            const rxMm = xMm * cosR - yMm * sinR;
+            const ryMm = xMm * sinR + yMm * cosR;
+            const u = 0.5 + shiftU + (rxMm * kmPerMm) * kmToUV;
+            const v = 0.5 + shiftV - (ryMm * kmPerMm) * kmToUV;
+            const h = sampleBufferBilinear(state.rawDEM, S, u, v);
             grid[j * dim + i] = h;
-            if (h < minV) minV = h;
-            if (h > maxV) maxV = h;
+            if (inRefY && Math.abs(xMm) <= 10.0) {
+              if (h < refMin) refMin = h;
+              if (h > refMax) refMax = h;
+            }
           }
         }
-        const range = Math.max(1e-5, maxV - minV);
+        // Update live elevation stats for the current 20mm center window
+        if (Number.isFinite(refMin) && Number.isFinite(refMax)) {
+          state.minElev = Math.round(refMin);
+          state.maxElev = Math.round(refMax);
+        }
+        const range = Math.max(1e-5, refMax - refMin);
         for (let k = 0; k < grid.length; k++) {
-          let h = (grid[k] - minV) / range;
+          let h = (grid[k] - refMin) / range;
           if (state.invert) h = 1.0 - h;
-          grid[k] = h;
+          grid[k] = Math.max(0, Math.min(1.45, h));
         }
       } else {
-        // City 3D composite: Terrain + Real OSM Buildings + Recessed Streets/Water
+        // City 3D composite in physical mm: Terrain + Real OSM Buildings + Recessed Streets/Water
         const tGrid = new Float32Array(dim * dim);
         const bGrid = new Float32Array(dim * dim);
         const rGrid = new Float32Array(dim * dim);
         let minT = Infinity, maxT = -Infinity;
-        let maxB = 1.0;
+        let maxB = Math.max(8.0, state.maxBldgHeight || 1.0);
 
         for (let j = 0; j < dim; j++) {
-          const ny = (j / N) * 2 - 1;
+          const yMm = -FIELD_HALF_MM + (j / fieldRes) * (2 * FIELD_HALF_MM);
+          const inRefY = Math.abs(yMm) <= 10.0;
           for (let i = 0; i < dim; i++) {
-            const nx = (i / N) * 2 - 1;
-            const sx = nx * cropX * 0.5;
-            const sy = ny * cropY * 0.5;
-            const rx = (sx * cosR - sy * sinR) + 0.5 + shiftX;
-            const ry = -(sx * sinR + sy * cosR) + 0.5 + shiftY;
+            const xMm = -FIELD_HALF_MM + (i / fieldRes) * (2 * FIELD_HALF_MM);
+            const rxMm = xMm * cosR - yMm * sinR;
+            const ryMm = xMm * sinR + yMm * cosR;
+            const u = 0.5 + shiftU + (rxMm * kmPerMm) * kmToUV;
+            const v = 0.5 + shiftV - (ryMm * kmPerMm) * kmToUV;
             const k = j * dim + i;
-            const tv = sampleBufferBilinear(state.rawDEM, S, rx, ry);
-            const bv = sampleBufferBilinear(state.rawBuildings, S, rx, ry);
-            const rv = state.rawRoads ? sampleBufferBilinear(state.rawRoads, S, rx, ry) : 0;
+            const tv = sampleBufferBilinear(state.rawDEM, S, u, v);
+            const bv = sampleBufferBilinear(state.rawBuildings, S, u, v);
+            const rv = state.rawRoads ? sampleBufferBilinear(state.rawRoads, S, u, v) : 0;
             tGrid[k] = tv;
             bGrid[k] = bv;
             rGrid[k] = rv;
-            if (tv < minT) minT = tv;
-            if (tv > maxT) maxT = tv;
-            if (bv > maxB) maxB = bv;
+            if (inRefY && Math.abs(xMm) <= 10.0) {
+              if (tv < minT) minT = tv;
+              if (tv > maxT) maxT = tv;
+            }
           }
         }
 
@@ -2153,32 +2182,31 @@
         const tWeight = (state.terrainMix / 100) * 0.48;
         const bWeight = state.buildingScale * 0.68;
         const rWeight = (state.roadDepth / 100) * 0.20;
-        // Stable reference ceiling so sliders visually grow/shrink buildings immediately!
         const refCeiling = Math.max(0.55, 0.22 + 0.48 * 0.6 + 1.15 * 0.68);
 
         for (let k = 0; k < grid.length; k++) {
-          const tNorm = (tGrid[k] - minT) / tRange;
+          const tNorm = Math.max(-0.2, Math.min(1.4, (tGrid[k] - minT) / tRange));
           const bNorm = bGrid[k] / maxB;
           const rNorm = rGrid[k];
           let h = 0.20 + tNorm * tWeight;
-          // Engrave streets & water where there is no building footprint
           if (bNorm < 0.04) {
             h -= rNorm * rWeight;
           }
-          // Extrude real building geometry cleanly above ground
           h += bNorm * bWeight;
-          h = Math.max(0, Math.min(1.35, h / refCeiling));
+          h = Math.max(0, Math.min(1.40, h / refCeiling));
           if (state.invert) h = Math.max(0, 1.0 - h);
           grid[k] = h;
         }
       }
 
-      // Multi-pass separable smoothing (controls mountain sharpness!)
-      const passes = Math.round(state.smooth);
+      // Physical-scale Gaussian smoothing (identical physical mm blur radius in preview & full res!)
+      let passes = Math.round(state.smooth);
       if (passes > 0) {
+        if (isInteractivePreview) {
+          passes = Math.max(1, Math.round(passes * 0.25));
+        }
         let tmp = new Float32Array(dim * dim);
         for (let p = 0; p < passes; p++) {
-          // Horizontal 5-tap Gaussian [1, 4, 6, 4, 1] / 16
           for (let j = 0; j < dim; j++) {
             const row = j * dim;
             for (let i = 0; i < dim; i++) {
@@ -2195,7 +2223,6 @@
               ) * 0.0625;
             }
           }
-          // Vertical 5-tap Gaussian
           for (let j = 0; j < dim; j++) {
             const j0 = Math.max(0, j - 2) * dim;
             const j1 = Math.max(0, j - 1) * dim;
@@ -2215,10 +2242,9 @@
         }
       }
 
-      // Apply sea-level cutoff (creates flat polished silver base!) + Peak Rounding (softens sharp tips!)
+      // Sea-level cutoff (flat mirror base) + Peak Rounding (softens sharp tips on signets)
       const cut = state.cutoff / 100;
-      const peakR = state.peakRound / 100; // 0..1
-
+      const peakR = state.peakRound / 100;
       for (let k = 0; k < grid.length; k++) {
         let h = grid[k];
         if (cut > 0) {
@@ -2228,24 +2254,28 @@
             h = (h - cut) / (1 - cut);
           }
         }
-        // Soft peak shoulder rounding (compresses needle-sharp summits smoothly without killing detail)
         if (peakR > 0 && h > 0) {
-          // Smooth rational compression: h / (1 + k * h^2) normalized so max stays ~1
           const kSoft = peakR * 2.8;
           const rounded = (h * (1 + kSoft * 0.45)) / (1 + kSoft * h * h);
           const normMax = (1 + kSoft * 0.45) / (1 + kSoft);
-          h = Math.min(1, rounded / normMax);
-          // Also apply gentle convex shoulder at very top
+          h = Math.min(1.45, rounded / normMax);
           const cap = 1.0 - peakR * 0.35;
           if (h > cap) {
-            const excess = (h - cap) / (1 - cap);
+            const excess = Math.min(1.0, (h - cap) / Math.max(1e-4, 1 - cap));
             h = cap + (1 - cap) * Math.sin(excess * Math.PI * 0.5) * (1 - peakR * 0.25);
           }
         }
         grid[k] = Math.max(0, Math.min(1.45, h));
       }
 
-      return grid;
+      const invSpan = 1.0 / (2 * FIELD_HALF_MM);
+      const sampleMm = (xMm, yMm) => {
+        const u = (xMm + FIELD_HALF_MM) * invSpan;
+        const v = (yMm + FIELD_HALF_MM) * invSpan;
+        return sampleBufferBilinear(grid, dim, u, v);
+      };
+
+      return { grid, dim, sampleMm };
     }
 
     // =========================================================================
@@ -2270,63 +2300,111 @@
       });
     }
 
+    // Persistent in-memory Terrarium tile cache (LRU up to 220 tiles) so 5x panning & recentering is near-instant!
+    const terrariumTileCache = new Map();
+    const TERRARIUM_BUFFER_MULT = 5.0; // Cache 5x larger terrain than the 20mm frame!
+
+    function loadTerrariumTileCached(z, tx, ty) {
+      const key = `${z}/${tx}/${ty}`;
+      if (terrariumTileCache.has(key)) {
+        const cached = terrariumTileCache.get(key);
+        // Refresh LRU position
+        terrariumTileCache.delete(key);
+        terrariumTileCache.set(key, cached);
+        return Promise.resolve(cached);
+      }
+      const url = `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${tx}/${ty}.png`;
+      return loadTileImage(url).then((img) => {
+        terrariumTileCache.set(key, img);
+        if (terrariumTileCache.size > 220) {
+          const oldestKey = terrariumTileCache.keys().next().value;
+          terrariumTileCache.delete(oldestKey);
+        }
+        return img;
+      });
+    }
+
     async function fetchTerrariumDEM(lat, lon, captureKm) {
-      // Pick optimal zoom so captureKm * 1.5 fits nicely inside ~2x2 tiles
       const cosLat = Math.max(0.2, Math.cos((lat * Math.PI) / 180));
       const worldKm = 40075 * cosLat;
-      const desiredTileKm = captureKm * 0.95;
-      let z = Math.round(Math.log2(worldKm / desiredTileKm));
-      z = Math.max(7, Math.min(14, z));
+      const targetSpanKm = captureKm * TERRARIUM_BUFFER_MULT; // 5x width & height!
 
+      // Pick zoom so 1 tile ≈ 1.0x..2.0x captureKm -> 5x buffer fits cleanly in 4x4..6x6 tiles
+      let z = Math.floor(Math.log2(worldKm / Math.max(0.35, captureKm * 1.0)));
+      z = Math.max(5, Math.min(14, z));
+
+      const numTilesAxis = Math.pow(2, z);
+      const kmPerTile = worldKm / numTilesAxis;
       const fx = lon2tile(lon, z);
       const fy = lat2tile(lat, z);
-      const cx = Math.floor(fx);
-      const cy = Math.floor(fy);
 
-      // Load 3x3 tiles centered on (cx, cy) -> 768x768 canvas
-      const tileSpan = 3;
-      const startX = cx - 1;
-      const startY = cy - 1;
+      // Compute exact tile bounding box covering targetSpanKm centered at (fx, fy)
+      let halfTiles = (targetSpanKm * 0.5) / kmPerTile;
+      // Guard max grid to 6x6 tiles (36 tiles) so high zooms never hammer network
+      const maxHalfTiles = 2.65;
+      if (halfTiles > maxHalfTiles) {
+        if (z > 5) {
+          z -= 1;
+        }
+      }
+
+      const numTilesZ = Math.pow(2, z);
+      const kmPerTileZ = worldKm / numTilesZ;
+      const fxZ = lon2tile(lon, z);
+      const fyZ = lat2tile(lat, z);
+      const halfTilesZ = Math.min(2.75, Math.max(0.45, (targetSpanKm * 0.5) / kmPerTileZ));
+
+      const startX = Math.floor(fxZ - halfTilesZ);
+      const endX   = Math.floor(fxZ + halfTilesZ);
+      const startY = Math.max(0, Math.floor(fyZ - halfTilesZ));
+      const endY   = Math.min(numTilesZ - 1, Math.floor(fyZ + halfTilesZ));
+
+      const spanTilesX = endX - startX + 1;
+      const spanTilesY = endY - startY + 1;
+
       const jobs = [];
-      for (let dy = 0; dy < tileSpan; dy++) {
-        for (let dx = 0; dx < tileSpan; dx++) {
-          const tx = startX + dx;
-          const ty = startY + dy;
-          const url = `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${tx}/${ty}.png`;
-          jobs.push(loadTileImage(url).then(img => ({ img, dx, dy })));
+      for (let dy = 0; dy < spanTilesY; dy++) {
+        const ty = startY + dy;
+        for (let dx = 0; dx < spanTilesX; dx++) {
+          const tx = ((startX + dx) % numTilesZ + numTilesZ) % numTilesZ;
+          jobs.push(loadTerrariumTileCached(z, tx, ty).then((img) => ({ img, dx, dy })));
         }
       }
 
       const tiles = await Promise.all(jobs);
       const canvas = document.createElement('canvas');
-      canvas.width = 256 * tileSpan;
-      canvas.height = 256 * tileSpan;
+      canvas.width = 256 * spanTilesX;
+      canvas.height = 256 * spanTilesY;
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
       for (const t of tiles) {
         ctx.drawImage(t.img, t.dx * 256, t.dy * 256);
       }
 
-      // Center pixel inside 768x768 canvas
-      const centerPxX = (fx - startX) * 256;
-      const centerPxY = (fy - startY) * 256;
-      const kmPerTile = worldKm / Math.pow(2, z);
-      // Grab a wide ~2.6x captureKm buffer so dragging the map updates 3D relief LIVE without refetching!
-      const bufferMult = 2.6;
-      const halfSpanPx = Math.min(378, Math.max(48, ((captureKm * bufferMult) / kmPerTile) * 256 * 0.5));
+      // Exact center pixel inside stitched canvas
+      const centerPxX = (fxZ - startX) * 256;
+      const centerPxY = (fyZ - startY) * 256;
+      const desiredHalfPx = halfTilesZ * 256;
+      const maxAllowedHalf = Math.min(
+        centerPxX,
+        canvas.width - centerPxX,
+        centerPxY,
+        canvas.height - centerPxY
+      );
+      const halfSpanPx = Math.max(32, Math.min(desiredHalfPx, maxAllowedHalf));
 
       const x0 = Math.max(0, Math.floor(centerPxX - halfSpanPx));
       const y0 = Math.max(0, Math.floor(centerPxY - halfSpanPx));
-      const span = Math.min(canvas.width - x0, canvas.height - y0, Math.floor(halfSpanPx * 2));
+      const span = Math.max(16, Math.min(canvas.width - x0, canvas.height - y0, Math.floor(halfSpanPx * 2)));
 
       const imgData = ctx.getImageData(x0, y0, span, span).data;
-      // Decode native tile patch to floats first, then bilinear-sample to crisp 512x512 DEM (no pixel steps!)
       const srcElev = new Float32Array(span * span);
       for (let p = 0; p < span * span; p++) {
         const idx = p * 4;
         srcElev[p] = (imgData[idx] * 256 + imgData[idx + 1] + imgData[idx + 2] / 256) - 32768;
       }
 
-      const outSize = 512;
+      // Decode into crisp 1024x1024 Float32 DEM (~205 samples per 20mm window across full 5x buffer!)
+      const outSize = 1024;
       const dem = new Float32Array(outSize * outSize);
       let minV = Infinity, maxV = -Infinity;
 
@@ -2347,8 +2425,17 @@
         }
       }
 
-      const actualSpanKm = ((span / 256) * kmPerTile);
-      return { dem, size: outSize, minElev: minV, maxElev: maxV, spanKm: actualSpanKm, centerLat: lat, centerLon: lon, source: 'Terrarium DEM' };
+      const actualSpanKm = (span / 256) * kmPerTileZ;
+      return {
+        dem,
+        size: outSize,
+        minElev: minV,
+        maxElev: maxV,
+        spanKm: actualSpanKm,
+        centerLat: lat,
+        centerLon: lon,
+        source: `Terrarium 5×`
+      };
     }
 
     async function fetchOpenMeteoDEM(lat, lon, captureKm) {
@@ -2833,7 +2920,7 @@
 
       const fx = lon2tile(lon, z);
       const fy = lat2tile(lat, z);
-      const halfTiles = Math.max(0.14, (effectiveKm * 1.55 * 0.5) / tileKm);
+      const halfTiles = Math.max(0.18, (effectiveKm * 2.4 * 0.5) / tileKm);
 
       const minFx = fx - halfTiles;
       const maxFx = fx + halfTiles;
@@ -3250,7 +3337,7 @@
           state.rawDEM = res.dem;
           state.rawCenterLat = lat;
           state.rawCenterLon = lon;
-          state.rawSpanKm = Math.max(captureKm * 1.55, 0.4);
+          state.rawSpanKm = Math.max(captureKm * 2.4, 0.5);
           state.panOffsetX = 0;
           state.panOffsetY = 0;
           state.rawBuildings = res.buildings;
@@ -3440,19 +3527,20 @@
       return [c, c, c];
     }
 
-    // Build a 100% watertight relief medallion / plate / signet crown (TypedArray fast path up to 600x600!)
-    function buildReliefPlateGeometry(shapeMapper, thickness, N, heightmap, amplitude, finish, zOffset = 0, bevelSize = 0.35, backZFn = null) {
+    // Build a 100% watertight relief medallion / plate / signet crown (samples true physical x,y in mm!)
+    function buildReliefPlateGeometry(shapeMapper, thickness, N, sampleMm, amplitude, finish, zOffset = 0, bevelSize = 0.35, backZFn = null) {
       const dim = N + 1;
       const halfT = thickness * 0.5;
       const M = 4 * N;
-      const totalVerts = dim * dim + 3 * M + 1;
+      // Extra dedicated M vertices for flat back face so glossy reflections have zero radial shading lines!
+      const totalVerts = dim * dim + 4 * M + 1;
       const totalIndices = N * N * 6 + 3 * M * 6 + M * 3;
 
       const positions = new Float32Array(totalVerts * 3);
       const colors = new Float32Array(totalVerts * 3);
       const indices = new Uint32Array(totalIndices);
 
-      // 1. Front relief grid vertices (0 .. dim*dim - 1)
+      // 1. Front relief grid vertices (0 .. dim*dim - 1), sampled by EXACT physical (x, y) in mm!
       const gridXY = new Float32Array(dim * dim * 2);
       let vCursor = 0;
       for (let j = 0; j < dim; j++) {
@@ -3464,7 +3552,7 @@
           gridXY[idx * 2] = x;
           gridXY[idx * 2 + 1] = y;
           const att = edgeAttenuation(rNorm);
-          const hNorm = heightmap[idx] * att;
+          const hNorm = sampleMm(x, y) * att;
           positions[vCursor] = x;
           positions[vCursor + 1] = y;
           positions[vCursor + 2] = zOffset + halfT + hNorm * amplitude;
@@ -3499,10 +3587,10 @@
       // 2. Collect CCW perimeter indices of front grid
       const perimIdx = new Uint32Array(M);
       let pk = 0;
-      for (let i = 0; i < N; i++) perimIdx[pk++] = 0 * dim + i;           // bottom
-      for (let j = 0; j < N; j++) perimIdx[pk++] = j * dim + N;           // right
-      for (let i = N; i > 0; i--) perimIdx[pk++] = N * dim + i;           // top
-      for (let j = N; j > 0; j--) perimIdx[pk++] = j * dim + 0;           // left
+      for (let i = 0; i < N; i++) perimIdx[pk++] = 0 * dim + i;
+      for (let j = 0; j < N; j++) perimIdx[pk++] = j * dim + N;
+      for (let i = N; i > 0; i--) perimIdx[pk++] = N * dim + i;
+      for (let j = N; j > 0; j--) perimIdx[pk++] = j * dim + 0;
 
       const rimR = finish === 'oxidized' ? 0.84 : 0.97;
       const rimG = finish === 'oxidized' ? 0.84 : 0.97;
@@ -3529,6 +3617,8 @@
       const ringFrontBevel = pushRing(1.0 + bevelSize * 0.028, halfT - bevelSize, null);
       const ringBackBevel  = pushRing(1.0 + bevelSize * 0.028, -halfT + bevelSize, backZFn ? (x, y) => backZFn(x, y) + bevelSize * 0.45 : null);
       const ringBackEdge   = pushRing(1.0, -halfT, backZFn);
+      // Dedicated unshared ring for crisp mirror-flat back face (coincides 100% with ringBackEdge for watertight STL!)
+      const ringBackFace   = pushRing(1.0, -halfT, backZFn);
 
       function stitchRings(ringA, ringB, isArrayA) {
         for (let k = 0; k < M; k++) {
@@ -3546,7 +3636,7 @@
       stitchRings(ringFrontBevel, ringBackBevel, false);
       stitchRings(ringBackBevel, ringBackEdge, false);
 
-      // 3. Back face (flat or curved-seat underside, facing -Z)
+      // 3. Dedicated Back Face (-Z) with uniform pure normal
       const backCenter = vCursor / 3;
       positions[vCursor] = 0;
       positions[vCursor + 1] = 0;
@@ -3559,8 +3649,8 @@
       for (let k = 0; k < M; k++) {
         const kNext = (k + 1) % M;
         indices[iCursor++] = backCenter;
-        indices[iCursor++] = ringBackEdge + kNext;
-        indices[iCursor++] = ringBackEdge + k;
+        indices[iCursor++] = ringBackFace + kNext;
+        indices[iCursor++] = ringBackFace + k;
       }
 
       const geom = new THREE.BufferGeometry();
@@ -3632,7 +3722,7 @@
 
     // Build a 100% watertight military-tag relief plate with a real beveled through-hole
     // Top ~15-20% around the hole stays completely flat; bottom ~80-85% carries full relief!
-    function buildPiercedReliefPlateGeometry(shapeMapper, thickness, N, heightmap, amplitude, finish, holeOpts) {
+    function buildPiercedReliefPlateGeometry(shapeMapper, thickness, N, sampleMm, amplitude, finish, holeOpts) {
       const dim = N + 1;
       const halfT = thickness * 0.5;
       const bevelSize = 0.35;
@@ -3677,7 +3767,7 @@
           }
 
           const att = edgeAttenuation(rNorm) * zoneAtt;
-          const hNorm = heightmap[idx] * att;
+          const hNorm = sampleMm(x, y) * att;
           positions.push(x, y, halfT + hNorm * amplitude);
           const [cr, cg, cb] = getReliefColor(hNorm, finish);
           colors.push(cr, cg, cb);
@@ -3816,16 +3906,18 @@
       stitchHoleWall(cFrontIn.start, cBackIn.start);
       stitchHoleWall(cBackIn.start, cBack.start);
 
-      // Stitch flat back face (ringBackEdge -> cBack, facing -Z)
+      // Dedicated flat back face vertices (exact (0,0,-1) normal, zero glossy shading triangles!)
+      const ringBackFace = pushOuterRing(1.0, -halfT);
+      const cBackFace = pushHoleRing(holeR + holeBevel, -halfT, 1.0);
       const backOuterIdx = new Uint32Array(M);
       const backOuterXY = new Float32Array(M * 2);
       for (let k = 0; k < M; k++) {
-        backOuterIdx[k] = ringBackEdge + k;
+        backOuterIdx[k] = ringBackFace + k;
         const pi = perimIdx[k];
         backOuterXY[k * 2] = gridXY[pi * 2];
         backOuterXY[k * 2 + 1] = gridXY[pi * 2 + 1];
       }
-      stitchStarAnnulus(backOuterIdx, backOuterXY, cBack.idxArr, cBack.xy, 0, holeY, -1, indices);
+      stitchStarAnnulus(backOuterIdx, backOuterXY, cBackFace.idxArr, cBackFace.xy, 0, holeY, -1, indices);
 
       const geom = new THREE.BufferGeometry();
       geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
@@ -3866,22 +3958,21 @@
     }
 
     // Build Chunky Rectangular Silver Block Pendant (9x9, 9x14, 9x33 mm)
-    // Full edge-to-edge front relief (+Z) + crisp flat rectangular block body + horizontal beveled tunnel (-X to +X)!
-    function buildBlockPendantGeometry(model, depth, N, heightmap, amplitude, finish) {
+    // Samples true physical (x, y) in mm + uses dedicated unshared vertices for all flat walls
+    // (-Z back, +X/-X sides, +Y/-Y top/bottom) so glossy silver/gold has ZERO triangle shading artifacts
+    // while keeping exact coinciding edges for 100% watertight manifold STL export!
+    function buildBlockPendantGeometry(model, depth, N, sampleMm, finish, amplitude) {
       const w = model.w;
       const h = model.h;
       const hw = w * 0.5;
       const hh = h * 0.5;
       const halfD = depth * 0.5;
-      const hmDim = N + 1;
 
       // Aspect-proportional front mesh resolution so tall 9x33 blocks have crisp, unstretched facets!
       const Ny = N;
       const Nx = Math.max(48, Math.round(N * Math.min(1.0, Math.max(0.32, (w / h) * 1.15))));
       const dimX = Nx + 1;
       const dimY = Ny + 1;
-      const aspectScaleX = Math.min(1.0, w / h);
-      const aspectScaleY = Math.min(1.0, h / w);
 
       const H = 48;
       const slotBevel = Math.min(0.48, depth * 0.10);
@@ -3898,19 +3989,16 @@
       const rimG = finish === 'oxidized' ? 0.84 : 0.97;
       const rimB = finish === 'oxidized' ? 0.86 : 0.99;
 
-      // 1. Front relief grid (+Z face) with aspect-correct isotropic heightmap sampling!
-      const rimFadeFrac = state.rimFade / 100; // 0..0.35 (at 0% goes full rock cliff edge-to-edge!)
+      // 1. Front relief grid (+Z face) sampled directly by physical (x, y) in mm!
+      const rimFadeFrac = state.rimFade / 100;
       for (let j = 0; j < dimY; j++) {
-        const vNorm = (j / Ny) * 2 - 1; // -1..1
+        const vNorm = (j / Ny) * 2 - 1;
         const y = vNorm * hh;
-        const sv = 0.5 + vNorm * 0.5 * aspectScaleY;
         for (let i = 0; i < dimX; i++) {
-          const uNorm = (i / Nx) * 2 - 1; // -1..1
+          const uNorm = (i / Nx) * 2 - 1;
           const x = uNorm * hw;
-          const su = 0.5 + uNorm * 0.5 * aspectScaleX;
 
-          const hRaw = sampleBufferBilinear(heightmap, hmDim, su, sv);
-          // Optional subtle rim fade; default gentle taper only if user increased rimFade
+          const hRaw = sampleMm(x, y);
           let att = 1.0;
           if (rimFadeFrac > 0.02) {
             const rEdge = Math.max(Math.abs(uNorm), Math.abs(vNorm));
@@ -3953,7 +4041,7 @@
       for (let j = Ny; j > 0; j--) perimFront.push(j * dimX + 0);
       const M = perimFront.length;
 
-      // Cliff skirt ring at z = +halfD (forms crisp rocky cliff drop down to polished rectangular body!)
+      // Cliff skirt ring at z = +halfD (rock cliff drop from front perimeter down to block body)
       const ringFrontBase = positions.length / 3;
       for (let k = 0; k < M; k++) {
         const pi = perimFront[k];
@@ -3967,15 +4055,7 @@
         indices.push(a0, b0, b1, a0, b1, a1);
       }
 
-      // Matching back perimeter ring at z = -halfD
-      const ringBackBase = positions.length / 3;
-      for (let k = 0; k < M; k++) {
-        const pi = perimFront[k];
-        positions.push(positions[pi * 3], positions[pi * 3 + 1], -halfD);
-        colors.push(rimR, rimG, rimB);
-      }
-
-      // 3. Bottom (-Y) and Top (+Y) polished walls with DEDICATED unshared vertices (crisp 90° flat normals!)
+      // 3. Dedicated Bottom (-Y) and Top (+Y) polished walls (exact (0,-1,0) and (0,+1,0) normals!)
       const botWallStart = positions.length / 3;
       for (let k = 0; k <= Nx; k++) {
         const pi = perimFront[k];
@@ -4002,24 +4082,22 @@
         indices.push(a0, b0, b1, a0, b1, a1);
       }
 
-      // 4. Flat polished back face (-Z) as a DEDICATED crisp 2-triangle quad (zero diagonal shading!)
-      const bq = positions.length / 3;
-      positions.push(
-        -hw, -hh, -halfD,
-         hw, -hh, -halfD,
-         hw,  hh, -halfD,
-        -hw,  hh, -halfD
-      );
-      colors.push(
-        rimR, rimG, rimB,
-        rimR, rimG, rimB,
-        rimR, rimG, rimB,
-        rimR, rimG, rimB
-      );
-      // Outward normal facing -Z
-      indices.push(bq, bq + 2, bq + 1, bq, bq + 3, bq + 2);
+      // 4. Dedicated Flat Mirror Back Face (-Z) using EXACT matching perimeter coordinates (watertight STL + pure (0,0,-1) normal!)
+      const backPerimStart = positions.length / 3;
+      for (let k = 0; k < M; k++) {
+        const pi = perimFront[k];
+        positions.push(positions[pi * 3], positions[pi * 3 + 1], -halfD);
+        colors.push(rimR, rimG, rimB);
+      }
+      const backCenter = positions.length / 3;
+      positions.push(0, 0, -halfD);
+      colors.push(rimR, rimG, rimB);
+      for (let k = 0; k < M; k++) {
+        const kNext = (k + 1) % M;
+        indices.push(backCenter, backPerimStart + kNext, backPerimStart + k);
+      }
 
-      // 5. Horizontal beveled through-tunnel along X-axis (left -X wall to right +X wall)
+      // 5. Horizontal beveled through-tunnel along X-axis (-X to +X) with dedicated crisp side-wall normals!
       const outerSlotYZ = makeStadiumLoop2D(
         holeY, holeZ, slotH * 0.5 + slotBevel, slotD * 0.5 + slotBevel,
         Math.min(slotH, slotD) * 0.42 + slotBevel, H
@@ -4040,38 +4118,64 @@
         return { start, idxArr };
       }
 
-      const tPosOut = pushSlotRing( hw, outerSlotYZ, 1.0);
-      const tPosIn  = pushSlotRing( hw - slotBevel, innerSlotYZ, 0.90);
-      const tNegIn  = pushSlotRing(-hw + slotBevel, innerSlotYZ, 0.88);
-      const tNegOut = pushSlotRing(-hw, outerSlotYZ, 1.0);
+      // Separate face-plane slot rings from bevel-tunnel rings so side walls stay 100% mirror-flat!
+      const tPosFace = pushSlotRing( hw, outerSlotYZ, 1.0);
+      const tNegFace = pushSlotRing(-hw, outerSlotYZ, 1.0);
 
-      // +X side wall (outward normal +X = Y x Z -> normalDir = 1)
+      const tPosOut  = pushSlotRing( hw, outerSlotYZ, 0.98);
+      const tPosIn   = pushSlotRing( hw - slotBevel, innerSlotYZ, 0.90);
+      const tNegIn   = pushSlotRing(-hw + slotBevel, innerSlotYZ, 0.88);
+      const tNegOut  = pushSlotRing(-hw, outerSlotYZ, 0.98);
+
+      // Dedicated +X side wall outer vertices (exact (+1, 0, 0) normal!)
       const posXOuterIdx = [];
-      for (let k = Nx; k <= Nx + Ny; k++) posXOuterIdx.push(ringBackBase + k);
-      for (let k = Nx + Ny; k >= Nx; k--) posXOuterIdx.push(ringFrontBase + k);
-      const posXOuterYZ = new Float32Array(posXOuterIdx.length * 2);
-      for (let k = 0; k < posXOuterIdx.length; k++) {
-        const vi = posXOuterIdx[k];
-        posXOuterYZ[k * 2] = positions[vi * 3 + 1];
-        posXOuterYZ[k * 2 + 1] = positions[vi * 3 + 2];
+      const posXOuterYZList = [];
+      for (let k = Nx; k <= Nx + Ny; k++) {
+        const pi = perimFront[k];
+        const py = positions[pi * 3 + 1];
+        const idx = positions.length / 3;
+        positions.push(hw, py, -halfD);
+        colors.push(rimR, rimG, rimB);
+        posXOuterIdx.push(idx);
+        posXOuterYZList.push(py, -halfD);
       }
-      stitchStarAnnulus(posXOuterIdx, posXOuterYZ, tPosOut.idxArr, outerSlotYZ, holeY, holeZ, 1, indices);
+      for (let k = Nx + Ny; k >= Nx; k--) {
+        const pi = perimFront[k];
+        const py = positions[pi * 3 + 1];
+        const idx = positions.length / 3;
+        positions.push(hw, py, halfD);
+        colors.push(rimR, rimG, rimB);
+        posXOuterIdx.push(idx);
+        posXOuterYZList.push(py, halfD);
+      }
+      stitchStarAnnulus(posXOuterIdx, new Float32Array(posXOuterYZList), tPosFace.idxArr, outerSlotYZ, holeY, holeZ, 1, indices);
 
-      // -X side wall (outward normal -X -> normalDir = -1)
+      // Dedicated -X side wall outer vertices (exact (-1, 0, 0) normal!)
       const leftKs = [0];
       for (let k = M - 1; k >= 2 * Nx + Ny; k--) leftKs.push(k);
       const negXOuterIdx = [];
-      for (let i = 0; i < leftKs.length; i++) negXOuterIdx.push(ringBackBase + leftKs[i]);
-      for (let i = leftKs.length - 1; i >= 0; i--) negXOuterIdx.push(ringFrontBase + leftKs[i]);
-      const negXOuterYZ = new Float32Array(negXOuterIdx.length * 2);
-      for (let k = 0; k < negXOuterIdx.length; k++) {
-        const vi = negXOuterIdx[k];
-        negXOuterYZ[k * 2] = positions[vi * 3 + 1];
-        negXOuterYZ[k * 2 + 1] = positions[vi * 3 + 2];
+      const negXOuterYZList = [];
+      for (let i = 0; i < leftKs.length; i++) {
+        const pi = perimFront[leftKs[i]];
+        const py = positions[pi * 3 + 1];
+        const idx = positions.length / 3;
+        positions.push(-hw, py, -halfD);
+        colors.push(rimR, rimG, rimB);
+        negXOuterIdx.push(idx);
+        negXOuterYZList.push(py, -halfD);
       }
-      stitchStarAnnulus(negXOuterIdx, negXOuterYZ, tNegOut.idxArr, outerSlotYZ, holeY, holeZ, -1, indices);
+      for (let i = leftKs.length - 1; i >= 0; i--) {
+        const pi = perimFront[leftKs[i]];
+        const py = positions[pi * 3 + 1];
+        const idx = positions.length / 3;
+        positions.push(-hw, py, halfD);
+        colors.push(rimR, rimG, rimB);
+        negXOuterIdx.push(idx);
+        negXOuterYZList.push(py, halfD);
+      }
+      stitchStarAnnulus(negXOuterIdx, new Float32Array(negXOuterYZList), tNegFace.idxArr, outerSlotYZ, holeY, holeZ, -1, indices);
 
-      // Inner tunnel walls (+X -> -X)
+      // Smooth chamfered inner tunnel walls (+X -> -X)
       const tunnelPairs = [
         [tPosOut.start, tPosIn.start],
         [tPosIn.start, tNegIn.start],
@@ -4086,24 +4190,24 @@
 
       const geom = new THREE.BufferGeometry();
       geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-      geom.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      geom.setAttribute('color', new THREE.BufferAttribute(new Float32Array(colors), 3));
       geom.setIndex(indices);
       geom.computeVertexNormals();
       return geom;
     }
 
     // Build Integrated Flow Signet Ring (Лёгкая / Классическая / Массивная)
-    // Single continuous watertight manifold mesh where the landscape is sculpted directly
-    // into the ring crown AND continues seamlessly down into the polished ring shoulders!
-    function buildIntegratedSignetGeometry(innerR, model, baseT, phiSpanDeg, heightmap, N, amplitude, finish, segPhi = 256, segTheta = 196) {
+    // Single continuous watertight manifold mesh with 100% LINEAR X spacing across the flat crown
+    // and direct physical (xMm, yArcMm) terrain sampling so the landscape NEVER distorts or stretches
+    // and continues seamlessly down into the polished ring shoulders!
+    function buildIntegratedSignetGeometry(innerR, model, baseT, phiSpanDeg, sampleMm, amplitude, finish, segPhi = 256, segTheta = 196) {
       const topHalfW = model.topWidth * 0.5;
       const botHalfW = model.botWidth * 0.5;
       const extraH = model.extraH;
       const topZ = innerR + baseT + extraH;
       const phiSpan = (phiSpanDeg * Math.PI) / 180;
-      const hmDim = N + 1;
 
-      // Concentrate ~74% of angular resolution across the top crown & shoulders where terrain lives!
+      // Concentrate ~74% of angular resolution across the top crown & shoulders where terrain lives
       const nTopPhi = Math.round(segPhi * 0.74);
       const nBotPhi = segPhi - nTopPhi;
       const phiZone = Math.min(Math.PI * 0.45, phiSpan * 1.15);
@@ -4115,9 +4219,9 @@
         phis[nTopPhi + i] = phiZone + (i / nBotPhi) * (Math.PI * 2 - 2 * phiZone);
       }
 
-      // Concentrate ~70% of cross-section resolution across the outer relief face [-thetaFace, +thetaFace]!
-      const thetaFace = 0.72;
-      const nFaceT = Math.round(segTheta * 0.70);
+      // Concentrate ~68% of cross-section vertices linearly across the outer relief face [-thetaFace, +thetaFace]
+      const thetaFace = 0.85;
+      const nFaceT = Math.round(segTheta * 0.68);
       const nSideT = segTheta - nFaceT;
       const thetas = new Float64Array(segTheta);
       for (let j = 0; j < nFaceT; j++) {
@@ -4126,11 +4230,6 @@
       for (let j = 0; j < nSideT; j++) {
         thetas[nFaceT + j] = thetaFace + (j / nSideT) * (Math.PI * 2 - 2 * thetaFace);
       }
-
-      // Aspect-correct isotropic sampling of the heightmap on the crown (e.g. narrow Лёгкая vs wide Массивная)
-      const arcLen = topZ * phiSpan * 1.75;
-      const aspectX = Math.min(1.0, model.topWidth / Math.max(4.0, arcLen));
-      const aspectY = Math.min(1.0, arcLen / Math.max(4.0, model.topWidth));
 
       const totalVerts = segPhi * segTheta;
       const positions = new Float32Array(totalVerts * 3);
@@ -4141,8 +4240,7 @@
       const rimG = finish === 'oxidized' ? 0.85 : 0.98;
       const rimB = finish === 'oxidized' ? 0.88 : 1.0;
 
-      // Side rim fade (respects state.rimFade while letting edges stay bold by default like 1000003052.jpg)
-      const sideEdgeStart = Math.max(0.55, 0.93 - (state.rimFade / 100) * 0.55);
+      const sideEdgeStart = Math.max(0.55, 0.92 - (state.rimFade / 100) * 0.55);
 
       let vCur = 0;
       for (let i = 0; i < segPhi; i++) {
@@ -4154,7 +4252,6 @@
         const flare = Math.pow(Math.max(0, 0.5 * (1 + cosP)), 1.75);
         const halfW = botHalfW + (topHalfW - botHalfW) * flare;
 
-        // Smoothly intersect flared outer cylinder with flat signet top plane z = topZ
         const rRound = innerR + baseT + flare * (extraH + 1.40);
         const rPlane = cosP > 0.28 ? topZ / cosP : 999.0;
         const rOuter = smoothMin(rRound, rPlane, 0.52);
@@ -4162,50 +4259,75 @@
         const midR = (innerR + rOuter) * 0.5;
         const radH = (rOuter - innerR) * 0.5;
 
-        // Signed angle in [-PI, PI]
         let phiSigned = (phi + Math.PI) % (Math.PI * 2);
         if (phiSigned < 0) phiSigned += Math.PI * 2;
         phiSigned -= Math.PI;
         const inPhiBand = Math.abs(phiSigned) < phiSpan;
 
-        // Sharp squared-off top bezel profile transitioning smoothly to rounded comfort-fit shank at bottom
-        const pOuter = 0.76 - flare * 0.45;
-        const pSide  = 0.72 - flare * 0.43;
+        // Smooth blend between comfort-fit bottom cross-section and crisp linear-X flat-top crown!
+        const bTop = flare * flare * (3 - 2 * flare);
+        const bevelR = Math.min(0.52, radH * 0.35, halfW * 0.22);
+        const flatHalfW = Math.max(0.5, halfW - bevelR);
+
+        // Physical arc distance in mm along crown & shoulders (isotropic with x in mm!)
+        const yArcMm = -topZ * phiSigned;
 
         for (let j = 0; j < segTheta; j++) {
-          const theta = thetas[j];
-          const ct = Math.cos(theta);
-          const st = Math.sin(theta);
+          let t = (thetas[j] + Math.PI) % (Math.PI * 2);
+          if (t < 0) t += Math.PI * 2;
+          t -= Math.PI;
+          const absT = Math.abs(t);
+          const ct = Math.cos(t);
+          const st = Math.sin(t);
 
-          let rOff, xOff;
-          if (ct >= 0) {
-            rOff = Math.pow(Math.abs(ct), pOuter) * radH;
-            xOff = Math.sign(st) * Math.pow(Math.abs(st), pSide) * halfW;
+          // 1) Smooth comfort-fit ring cross section (for lower shank)
+          const rSmooth = Math.sign(ct) * Math.pow(Math.abs(ct), 0.78) * radH;
+          const xSmooth = Math.sign(st) * Math.pow(Math.abs(st), 0.74) * halfW;
+
+          // 2) Crisp flat-top signet cross section with 100% LINEAR X across |t| <= thetaFace!
+          let xFlat, rFlat;
+          if (absT <= thetaFace) {
+            xFlat = (t / thetaFace) * flatHalfW;
+            rFlat = radH;
+          } else if (absT <= Math.PI * 0.55) {
+            const sgn = t >= 0 ? 1.0 : -1.0;
+            const q = (absT - thetaFace) / (Math.PI * 0.55 - thetaFace);
+            if (q < 0.45) {
+              const ang = (q / 0.45) * (Math.PI * 0.5);
+              xFlat = sgn * (flatHalfW + Math.sin(ang) * bevelR);
+              rFlat = (radH - bevelR) + Math.cos(ang) * bevelR;
+            } else {
+              const q2 = (q - 0.45) / 0.55;
+              xFlat = sgn * halfW;
+              rFlat = (radH - bevelR) * (1.0 - q2);
+            }
           } else {
-            rOff = -Math.pow(Math.abs(ct), 0.78) * radH;
-            xOff = Math.sign(st) * Math.pow(Math.abs(st), 0.74) * halfW;
+            const sgn = t >= 0 ? 1.0 : -1.0;
+            const q = (absT - Math.PI * 0.55) / (Math.PI - Math.PI * 0.55);
+            const ang = q * (Math.PI * 0.5);
+            xFlat = sgn * halfW * Math.cos(ang);
+            rFlat = -radH * Math.sin(ang);
           }
 
+          let x = xSmooth * (1 - bTop) + xFlat * bTop;
+          const rOff = rSmooth * (1 - bTop) + rFlat * bTop;
           const r = midR + rOff;
-          let x = xOff;
           let y = sinP * r;
           let z = cosP * r;
           let cr = rimR, cg = rimG, cb = rimB;
 
-          // Sculpt terrain directly into ring surface & continue smoothly down the shoulders!
-          if (inPhiBand && Math.abs(theta) < thetaFace) {
-            const u = theta / thetaFace;      // -1..1 across signet width
-            const v = phiSigned / phiSpan;    // -1..1 across top table + ring shoulders
+          // Sculpt terrain directly from physical (x, yArcMm) — zero distortion & seamless shoulder merge!
+          if (inPhiBand && absT <= thetaFace) {
+            const u = t / thetaFace;       // -1..1 across crown width
+            const v = phiSigned / phiSpan; // -1..1 along top table + shoulders
 
-            // Seamless shoulder transition: 100% on the flat table (|v| <= 0.58), smoothly feathering into ring body (0.58..1.0)!
             const av = Math.abs(v);
             let vAtt = 1.0;
-            if (av > 0.58) {
-              const tv = (1.0 - av) / 0.42;
+            if (av > 0.56) {
+              const tv = (1.0 - av) / 0.44;
               vAtt = tv * tv * (3 - 2 * tv);
             }
 
-            // Crisp lateral fade right at the outer architectural bevel
             const au = Math.abs(u);
             let uAtt = 1.0;
             if (au > sideEdgeStart) {
@@ -4213,19 +4335,15 @@
               uAtt = tu * tu * (3 - 2 * tu);
             }
 
-            const su = 0.5 + u * 0.5 * aspectX;
-            const sv = 0.5 - v * 0.5 * aspectY;
-            const hRaw = sampleBufferBilinear(heightmap, hmDim, su, sv);
+            const hRaw = sampleMm(x, yArcMm);
             const zoneBlend = uAtt * vAtt;
             const hNorm = hRaw * zoneBlend;
             const disp = hNorm * amplitude * 0.85;
 
-            // Outward displacement: vertical (+Z) on flat table, curving radially over shoulders!
             y += sinP * disp;
             z += cosP * disp;
 
             const [rr, gg, bb] = getReliefColor(hNorm, finish);
-            // Smoothly blend relief shading into pure polished silver on the smooth shoulders
             cr = rimR * (1 - zoneBlend) + rr * zoneBlend;
             cg = rimG * (1 - zoneBlend) + gg * zoneBlend;
             cb = rimB * (1 - zoneBlend) + bb * zoneBlend;
@@ -4450,16 +4568,17 @@
     }
 
     // Build Cylindrical Band Ring with wrapped mountain terrain on outer surface
-    function buildBandRingGeometry(innerR, bandW, bandT, heightmap, N, amplitude, finish, segCirc = 360, segW = 100) {
+    function buildBandRingGeometry(innerR, bandW, bandT, sampleMm, amplitude, finish, segCirc = 360, segW = 100) {
       const segInner = 12; // inner smooth profile
       const ringCols = segW + 1 + segInner; // closed cross-section loop!
 
-      const dim = N + 1;
       const positions = [];
       const colors = [];
       const indices = [];
       const baseOuterR = innerR + bandT;
       const rimColor = finish === 'oxidized' ? [0.85, 0.85, 0.88] : [0.98, 0.98, 1.0];
+      // Physical half-circumference clamped smoothly into [-19, +19] mm so mountains stay true-to-scale!
+      const halfArcMm = Math.min(FIELD_HALF_MM - 0.5, Math.PI * baseOuterR * 0.5);
 
       for (let i = 0; i < segCirc; i++) {
         const uCirc = i / segCirc;
@@ -4469,7 +4588,7 @@
 
         // Seamless mirror wrap around circumference so there is zero seam!
         const uMir = uCirc < 0.5 ? uCirc * 2.0 : (1.0 - uCirc) * 2.0;
-        const hi = Math.min(N, Math.max(0, Math.round(uMir * N)));
+        const xMm = (uMir * 2.0 - 1.0) * halfArcMm;
 
         // Outer face vertices (j = 0..segW, bottom to top)
         for (let j = 0; j <= segW; j++) {
@@ -4485,8 +4604,7 @@
           // Subtle beveled edge taper
           const edgeBevel = edgeDist < 0.08 ? (1 - edgeDist / 0.08) * 0.35 : 0;
 
-          const hj = Math.min(N, Math.max(0, Math.round(v * N)));
-          const hNorm = heightmap[hj * dim + hi] * att;
+          const hNorm = sampleMm(xMm, y) * att;
           const r = baseOuterR - edgeBevel + hNorm * amplitude * 0.82;
 
           positions.push(cosP * r, y, sinP * r);
@@ -4675,40 +4793,18 @@
       const flowTht  = isInteractivePreview ? Math.min(q.flowTheta, 120)   : q.flowTheta;
 
       const N = model.type === 'bandRing' ? bandN : plateN;
-      // Physical aspect expansion relative to 20 mm reference (no stretching when switching shapes!)
-      let hmScaleX = 1.0, hmScaleY = 1.0;
-      if (model.type === 'roundedRect') {
-        const ref = 10.0;
-        hmScaleX = model.hw / ref;
-        hmScaleY = model.hh / ref;
-      } else if (model.type === 'circle' || model.type === 'hex') {
-        const ref = 10.0;
-        hmScaleX = model.radius / ref;
-        hmScaleY = model.radius / ref;
-      } else if (model.type === 'block') {
-        const ref = 10.0;
-        hmScaleX = (model.w * 0.5) / ref;
-        hmScaleY = (model.h * 0.5) / ref;
-      } else if (model.type === 'flowSignet') {
-        // Flow signet crown width vs arc length along top & shoulders
-        const innerR = state.ringDiameter * 0.5;
-        const topZ = innerR + Math.max(1.5, Math.min(3.0, state.ringThickness)) + model.extraH;
-        const arcLen = topZ * ((state.shoulderWrapDeg * Math.PI) / 180) * 1.75;
-        hmScaleX = Math.max(0.45, model.topWidth / 16.0);
-        hmScaleY = Math.max(0.55, arcLen / 16.0);
-      }
-      const heightmap = buildProcessedHeightmap(N, hmScaleX, hmScaleY);
+      const { sampleMm } = buildPhysicalTerrainField(isInteractivePreview);
       applySilverFinish();
 
       if (model.type === 'block') {
         const depth = Math.max(4.0, Math.min(7.5, state.blockDepth));
-        const blockGeom = buildBlockPendantGeometry(model, depth, N, heightmap, state.amplitude, state.finish);
+        const blockGeom = buildBlockPendantGeometry(model, depth, N, sampleMm, state.finish, state.amplitude);
         jewelryGroup.add(new THREE.Mesh(blockGeom, silverMaterial));
       } else if (model.type === 'flowSignet') {
         const innerR = state.ringDiameter * 0.5;
         const baseT = Math.max(1.5, Math.min(3.0, state.ringThickness));
         const flowGeom = buildIntegratedSignetGeometry(
-          innerR, model, baseT, state.shoulderWrapDeg, heightmap, N, state.amplitude, state.finish, flowPhi, flowTht
+          innerR, model, baseT, state.shoulderWrapDeg, sampleMm, state.amplitude, state.finish, flowPhi, flowTht
         );
         jewelryGroup.add(new THREE.Mesh(flowGeom, silverMaterial));
       } else if (model.hasHole) {
@@ -4718,20 +4814,19 @@
         const topY = model.type === 'hex' ? model.radius * 0.995 : model.hh;
         const botY = -topY;
         const holeR = Math.min(2.4, Math.max(1.1, state.holeDiameter * 0.5));
-        // Keep hole safely below top edge even at larger hole diameters
         const maxHoleY = topY - holeR - 1.45;
         const holeY = Math.min(model.holeY, maxHoleY);
         const targetZoneY = botY + (topY - botY) * (state.holeReliefPct / 100);
         const holeZoneY = Math.min(targetZoneY, holeY - holeR - 0.9);
         const plate = buildPiercedReliefPlateGeometry(
-          mapper, model.thickness, N, heightmap, state.amplitude, state.finish,
+          mapper, model.thickness, N, sampleMm, state.amplitude, state.finish,
           { holeY, holeR, holeZoneY }
         );
         jewelryGroup.add(new THREE.Mesh(plate, silverMaterial));
       } else if (model.type === 'circle') {
         const plate = buildReliefPlateGeometry(
           (u, v) => mapToCircle(u, v, model.radius, model.radius),
-          model.thickness, N, heightmap, state.amplitude, state.finish, 0, 0.35
+          model.thickness, N, sampleMm, state.amplitude, state.finish, 0, 0.35
         );
         jewelryGroup.add(new THREE.Mesh(plate, silverMaterial));
         if (model.hasBail) {
@@ -4740,7 +4835,7 @@
       } else if (model.type === 'roundedRect') {
         const plate = buildReliefPlateGeometry(
           (u, v) => mapToRoundedRect(u, v, model.hw, model.hh, model.cr),
-          model.thickness, N, heightmap, state.amplitude, state.finish, 0, 0.35
+          model.thickness, N, sampleMm, state.amplitude, state.finish, 0, 0.35
         );
         jewelryGroup.add(new THREE.Mesh(plate, silverMaterial));
         if (model.hasBail) {
@@ -4749,7 +4844,7 @@
       } else if (model.type === 'hex') {
         const plate = buildReliefPlateGeometry(
           (u, v) => mapToHex(u, v, model.radius),
-          model.thickness, N, heightmap, state.amplitude, state.finish, 0, 0.35
+          model.thickness, N, sampleMm, state.amplitude, state.finish, 0, 0.35
         );
         jewelryGroup.add(new THREE.Mesh(plate, silverMaterial));
         if (model.hasBail) {
@@ -4773,7 +4868,7 @@
 
         const shank = buildSignetShankGeometry(innerR, topHalfX, topHalfY, topZ, state.finish, shankU, shankV, baseT);
         const crown = buildReliefPlateGeometry(
-          mapper, 1.35, N, heightmap, state.amplitude * 0.85, state.finish, topZ - 0.55, 0.25
+          mapper, 1.35, N, sampleMm, state.amplitude * 0.85, state.finish, topZ - 0.55, 0.25
         );
         jewelryGroup.add(new THREE.Mesh(shank, silverMaterial));
         jewelryGroup.add(new THREE.Mesh(crown, silverMaterial));
@@ -4782,7 +4877,6 @@
         const bandT = Math.max(1.5, Math.min(3.0, state.ringThickness));
         const bandW = Math.max(2.5, Math.min(10.0, state.ringWidth));
         const outerR = innerR + bandT;
-        // Low-profile top bezel sitting cleanly on the uniform-thickness ring band
         const topPlaneZ = outerR + 0.35;
         const rBack = innerR + Math.max(0.82, bandT * 0.54);
         const curvedBackZ = (x, y) => Math.sqrt(Math.max(1.0, rBack * rBack - y * y));
@@ -4795,9 +4889,8 @@
         }
 
         const shank = buildUniformShankGeometry(innerR, bandW, bandT, state.finish, shankU, shankV);
-        // Set plate thickness=1.0, zOffset = topPlaneZ - 0.5 so front surface starts cleanly at topPlaneZ!
         const crown = buildReliefPlateGeometry(
-          mapper, 1.0, N, heightmap, state.amplitude * 0.72, state.finish, topPlaneZ - 0.5, 0.22, curvedBackZ
+          mapper, 1.0, N, sampleMm, state.amplitude * 0.72, state.finish, topPlaneZ - 0.5, 0.22, curvedBackZ
         );
         jewelryGroup.add(new THREE.Mesh(shank, silverMaterial));
         jewelryGroup.add(new THREE.Mesh(crown, silverMaterial));
@@ -4805,9 +4898,11 @@
         const innerR = state.ringDiameter * 0.5;
         const bandW = Math.max(2.5, Math.min(10.0, state.ringWidth));
         const bandT = Math.max(1.5, Math.min(3.0, state.ringThickness));
-        const band = buildBandRingGeometry(innerR, bandW, bandT, heightmap, N, state.amplitude, state.finish, bandCirc, bandWSeg);
+        const band = buildBandRingGeometry(innerR, bandW, bandT, sampleMm, state.amplitude, state.finish, bandCirc, bandWSeg);
         jewelryGroup.add(new THREE.Mesh(band, silverMaterial));
       }
+
+      updateElevationReadouts();
 
       // Compute exact triangle count for UI badges
       let triCount = 0;
@@ -5205,6 +5300,16 @@
           document.querySelectorAll('.model-card').forEach(el => el.classList.toggle('selected', el.dataset.id === m.id));
           syncControlsFromState();
           rebuildJewelryMesh();
+          // If the newly selected larger model reaches outside the cached buffer, fetch a fresh 5x buffer automatically
+          if (state.rawDEM && state.rawSpanKm > 0) {
+            const dims = getModelPhysicalDimsMm(m);
+            const reqHalfUV = (Math.max(dims.w, dims.h) * 0.5 * 1.25 * (state.captureKm / 20.0)) / state.rawSpanKm;
+            const shiftU = Math.abs((state.panOffsetX || 0) + (state.offsetX * state.captureKm) / state.rawSpanKm);
+            const shiftV = Math.abs((state.panOffsetY || 0) + (state.offsetY * state.captureKm) / state.rawSpanKm);
+            if (shiftU + reqHalfUV > 0.48 || shiftV + reqHalfUV > 0.48) {
+              loadRealElevation(state.lat, state.lon, state.captureKm, state.locationName);
+            }
+          }
         });
         if (m.category === 'pendant') gridP.appendChild(btn);
         else if (m.category === 'block') gridB.appendChild(btn);
@@ -5214,10 +5319,36 @@
       }
     }
 
+    function getModelPhysicalDimsMm(m) {
+      if (!m) return { w: 20, h: 20, radiusCss: '50%' };
+      if (m.type === 'circle') return { w: m.radius * 2, h: m.radius * 2, radiusCss: '50%' };
+      if (m.type === 'hex') return { w: m.radius * 2, h: m.radius * 2, radiusCss: '26%' };
+      if (m.type === 'roundedRect') return { w: m.hw * 2, h: m.hh * 2, radiusCss: `${Math.round(m.cr * 3.8)}px` };
+      if (m.type === 'block') return { w: m.w, h: m.h, radiusCss: '6px' };
+      if (m.type === 'flowSignet') {
+        const innerR = state.ringDiameter * 0.5;
+        const topZ = innerR + Math.max(1.5, Math.min(3.0, state.ringThickness)) + m.extraH;
+        const arcH = topZ * ((state.shoulderWrapDeg * Math.PI) / 180) * 1.9;
+        return { w: m.topWidth, h: Math.min(28, arcH), radiusCss: '10px' };
+      }
+      if (m.type === 'signetCircle' || m.type === 'slimSignetRound') return { w: m.faceR * 2, h: m.faceR * 2, radiusCss: '50%' };
+      if (m.type === 'signetOval') return { w: m.faceRx * 2, h: m.faceRy * 2, radiusCss: '50%' };
+      if (m.type === 'signetRect' || m.type === 'slimSignetBar' || m.type === 'slimSignetRect') {
+        return { w: m.faceHw * 2, h: m.faceHh * 2, radiusCss: '10px' };
+      }
+      return { w: 24, h: Math.max(5, state.ringWidth), radiusCss: '8px' };
+    }
+
     function updateReticleShape() {
       const m = MODELS.find(x => x.id === state.modelId) || MODELS[0];
       const reticle = document.getElementById('map-reticle');
-      reticle.className = 'map-reticle ' + (m.reticle || 'circle');
+      reticle.className = 'map-reticle';
+      const dims = getModelPhysicalDimsMm(m);
+      // 4.6 px per mm: Circle 20mm = 92x92, Dogtag 20x34 = 92x156, Circle 30mm = 138x138, Block 9x33 = 41x152!
+      const pxPerMm = 4.6;
+      reticle.style.width = `${Math.max(36, Math.round(dims.w * pxPerMm))}px`;
+      reticle.style.height = `${Math.max(36, Math.round(dims.h * pxPerMm))}px`;
+      reticle.style.borderRadius = dims.radiusCss;
     }
 
     // =========================================================================
@@ -5280,13 +5411,25 @@
       const initLayerKey = baseLayers[state.mapLayer] ? state.mapLayer : 'topo';
       setBasemapLayer(initLayerKey);
 
+      function isCurrentViewInsideCachedBuffer() {
+        if (!state.rawDEM || !(state.rawSpanKm > 0)) return false;
+        const m = MODELS.find(x => x.id === state.modelId) || MODELS[0];
+        const dims = getModelPhysicalDimsMm(m);
+        const maxHalfMm = Math.max(dims.w, dims.h) * 0.5;
+        const kmPerMm = state.captureKm / 20.0;
+        // Include diagonal rotation safety margin (1.28x)
+        const reqHalfUV = (maxHalfMm * 1.28 * kmPerMm) / state.rawSpanKm;
+        const shiftU = Math.abs((state.panOffsetX || 0) + (state.offsetX * state.captureKm) / state.rawSpanKm);
+        const shiftV = Math.abs((state.panOffsetY || 0) + (state.offsetY * state.captureKm) / state.rawSpanKm);
+        return (shiftU + reqHalfUV) < 0.47 && (shiftV + reqHalfUV) < 0.47;
+      }
+
       mapInstance.on('move', () => {
         const c = mapInstance.getCenter();
         state.lat = c.lat;
         state.lon = c.lng;
-        updateElevationReadouts();
-        // Live real-time 3D relief shift while dragging inside the cached DEM buffer!
-        if (state.rawDEM && state.rawSpanKm > 0 && state.demProvider !== 'osm_city') {
+        // Live real-time 3D relief shift while dragging inside the 5x cached DEM buffer!
+        if (state.rawDEM && state.rawSpanKm > 0) {
           const cosLat = Math.max(0.2, Math.cos((state.rawCenterLat * Math.PI) / 180));
           const dLatKm = (c.lat - state.rawCenterLat) * 111.32;
           const dLonKm = (c.lng - state.rawCenterLon) * 111.32 * cosLat;
@@ -5294,6 +5437,7 @@
           state.panOffsetY = -dLatKm / state.rawSpanKm;
           scheduleRebuild();
         }
+        updateElevationReadouts();
       });
 
       mapInstance.on('moveend', () => {
@@ -5302,15 +5446,13 @@
         state.lon = c.lng;
         if (Date.now() < suppressMapMoveFetch) return;
         clearTimeout(mapMoveTimer);
-        const insideBuffer = state.rawDEM && state.demProvider !== 'osm_city' &&
-          Math.abs(state.panOffsetX || 0) < 0.28 && Math.abs(state.panOffsetY || 0) < 0.28;
-        if (insideBuffer) {
-          // Already updated live from cached DEM buffer — no unnecessary network refetch!
+        if (isCurrentViewInsideCachedBuffer()) {
+          // Fully covered by the 5x cached DEM buffer — instant live update, zero network refetch!
           return;
         }
         mapMoveTimer = setTimeout(() => {
           loadRealElevation(state.lat, state.lon, state.captureKm, `${state.lat.toFixed(2)}°, ${state.lon.toFixed(2)}°`);
-        }, 420);
+        }, 380);
       });
     }
 
@@ -5693,6 +5835,11 @@
           }
           state.rawSize = outSize;
           state.rawDEM = dem;
+          state.rawCenterLat = state.lat;
+          state.rawCenterLon = state.lon;
+          state.rawSpanKm = state.captureKm * 2.2;
+          state.panOffsetX = 0;
+          state.panOffsetY = 0;
           state.minElev = 0;
           state.maxElev = 2550;
           state.locationName = file.name.replace(/\.[^.]+$/, '').slice(0, 18);
