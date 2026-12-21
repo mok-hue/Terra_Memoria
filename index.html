@@ -1,0 +1,4686 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="referrer" content="no-referrer-when-downgrade" />
+  <title>Карта памяти — 3D Конфигуратор рельефных украшений</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Montserrat:wght@300;400;500;600&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <style>
+    :root {
+      --bg-main: #09090b;
+      --bg-panel: #101013;
+      --bg-card: #16161a;
+      --bg-card-hover: #1e1e24;
+      --border: #25252b;
+      --border-strong: #3a3a44;
+      --text-primary: #f4f4f6;
+      --text-secondary: #8e8e98;
+      --text-muted: #5d5d67;
+      --accent-white: #f5f5f7;
+      --accent-dark: #0a0a0c;
+      --radius-lg: 14px;
+      --radius-md: 10px;
+      --radius-pill: 999px;
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      --font-display: 'Montserrat', 'Inter', sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      height: 100%;
+      width: 100%;
+      background: var(--bg-main);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* App Layout */
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      width: 100%;
+      background: var(--bg-main);
+    }
+
+    /* Header */
+    .topbar {
+      height: 58px;
+      min-height: 58px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 18px;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+      background: rgba(9, 9, 11, 0.92);
+      backdrop-filter: blur(12px);
+      z-index: 30;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      user-select: none;
+    }
+
+    .brand-logo {
+      width: 36px;
+      height: 36px;
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-family: var(--font-display);
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1.25;
+      letter-spacing: 0.22em;
+      color: var(--text-primary);
+      text-transform: uppercase;
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .icon-pill-btn {
+      background: #18181d;
+      border: 1px solid var(--border);
+      color: var(--text-primary);
+      border-radius: var(--radius-pill);
+      padding: 7px 13px;
+      font-size: 12px;
+      font-weight: 400;
+      letter-spacing: 0.03em;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.18s, border-color 0.18s, transform 0.12s;
+    }
+
+    .icon-pill-btn:hover {
+      background: #222229;
+      border-color: var(--border-strong);
+    }
+
+    .icon-pill-btn:active {
+      transform: scale(0.97);
+    }
+
+    /* Main split body */
+    .workspace {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    /* 3D Viewport Section */
+    .viewport-pane {
+      position: relative;
+      flex: 0 0 42%;
+      min-height: 230px;
+      background: radial-gradient(circle at 50% 45%, #16161b 0%, #09090b 72%);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    #three-container {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+      touch-action: none;
+    }
+
+    #three-container:active {
+      cursor: grabbing;
+    }
+
+    #three-container canvas {
+      display: block;
+      width: 100% !important;
+      height: 100% !important;
+    }
+
+    .viewport-badges {
+      position: absolute;
+      top: 12px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .status-chip {
+      pointer-events: auto;
+      background: rgba(16, 16, 20, 0.78);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255,255,255,0.09);
+      border-radius: var(--radius-pill);
+      padding: 5px 11px;
+      font-size: 11px;
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #8e8e98;
+    }
+
+    .status-dot.live {
+      background: #4ade80;
+      box-shadow: 0 0 8px rgba(74, 222, 128, 0.6);
+    }
+
+    .status-dot.loading {
+      background: #fbbf24;
+      animation: pulse 1s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.35; }
+    }
+
+    .viewport-tools {
+      pointer-events: auto;
+      display: flex;
+      gap: 6px;
+    }
+
+    .mini-tool-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      background: rgba(18, 18, 22, 0.78);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255,255,255,0.1);
+      color: var(--text-primary);
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      transition: background 0.16s, border-color 0.16s;
+    }
+
+    .mini-tool-btn:hover {
+      background: rgba(36, 36, 44, 0.95);
+      border-color: rgba(255,255,255,0.28);
+    }
+
+    .mini-tool-btn.active {
+      background: var(--accent-white);
+      color: var(--accent-dark);
+      border-color: var(--accent-white);
+    }
+
+    /* Info Strip under 3D viewport */
+    .model-hud {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      padding: 12px 18px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: linear-gradient(to top, rgba(9, 9, 11, 0.94) 30%, rgba(9, 9, 11, 0) 100%);
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .model-hud-left {
+      pointer-events: auto;
+    }
+
+    .model-hud-title {
+      font-family: var(--font-display);
+      font-size: 13px;
+      font-weight: 400;
+      letter-spacing: 0.14em;
+      color: var(--text-primary);
+      text-transform: uppercase;
+    }
+
+    .model-hud-right {
+      pointer-events: auto;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .share-pill {
+      background: rgba(26, 26, 31, 0.9);
+      border: 1px solid rgba(255,255,255,0.12);
+      color: var(--text-primary);
+      border-radius: var(--radius-pill);
+      padding: 8px 16px;
+      font-size: 12px;
+      font-weight: 400;
+      cursor: pointer;
+      transition: background 0.16s, border-color 0.16s;
+    }
+
+    .share-pill:hover {
+      background: rgba(42, 42, 50, 0.95);
+      border-color: rgba(255,255,255,0.28);
+    }
+
+    /* Configurator Panel */
+    .config-pane {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-panel);
+      border-top: 1px solid var(--border);
+    }
+
+    /* Step header bar like "форма 1/4 >" */
+    .step-bar {
+      height: 48px;
+      min-height: 48px;
+      display: grid;
+      grid-template-columns: 44px 1fr 44px;
+      align-items: center;
+      border-bottom: 1px solid var(--border);
+      padding: 0 8px;
+      user-select: none;
+    }
+
+    .step-nav-arrow {
+      width: 36px;
+      height: 36px;
+      margin: 0 auto;
+      border-radius: 50%;
+      background: transparent;
+      border: none;
+      color: var(--text-secondary);
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      transition: color 0.15s, background 0.15s;
+    }
+
+    .step-nav-arrow:hover:not(:disabled) {
+      color: var(--text-primary);
+      background: rgba(255,255,255,0.06);
+    }
+
+    .step-nav-arrow:disabled {
+      opacity: 0.2;
+      cursor: default;
+    }
+
+    .step-heading {
+      text-align: center;
+      font-size: 16px;
+      font-weight: 400;
+      letter-spacing: 0.04em;
+      color: var(--text-primary);
+    }
+
+    .step-heading span {
+      margin-left: 8px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      font-weight: 400;
+    }
+
+    /* Scrollable step content */
+    .step-content {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 16px 18px 20px;
+      scrollbar-width: thin;
+      scrollbar-color: #2d2d35 transparent;
+    }
+
+    .step-content::-webkit-scrollbar {
+      width: 6px;
+    }
+    .step-content::-webkit-scrollbar-thumb {
+      background: #2c2c34;
+      border-radius: 99px;
+    }
+
+    .step-panel {
+      display: none;
+    }
+
+    .step-panel.active {
+      display: block;
+    }
+
+    /* Section titles inside steps */
+    .cat-title {
+      font-size: 15px;
+      font-weight: 400;
+      color: var(--text-primary);
+      margin-bottom: 12px;
+      margin-top: 18px;
+      letter-spacing: 0.02em;
+    }
+
+    .cat-title:first-child {
+      margin-top: 0;
+    }
+
+    /* Model Grid (3 columns like screenshot) */
+    .model-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .model-card {
+      background: transparent;
+      border: none;
+      text-align: center;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 0;
+      color: inherit;
+    }
+
+    .model-thumb-wrap {
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      border-radius: 14px;
+      background: #0a0a0c;
+      border: 1.5px solid #24242b;
+      overflow: hidden;
+      display: grid;
+      place-items: center;
+      position: relative;
+      transition: border-color 0.18s, transform 0.15s, box-shadow 0.18s;
+    }
+
+    .model-card:hover .model-thumb-wrap {
+      border-color: #4f4f5c;
+    }
+
+    .model-card.selected .model-thumb-wrap {
+      border-color: #ffffff;
+      box-shadow: 0 0 0 1px rgba(255,255,255,0.35), 0 8px 22px rgba(0,0,0,0.5);
+    }
+
+    .model-thumb-wrap canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .model-card-meta {
+      margin-top: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .model-card-size {
+      font-size: 10px;
+      color: var(--text-secondary);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .model-card-name {
+      font-family: var(--font-display);
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-primary);
+    }
+
+    /* Step 2: Map & Relief */
+    .search-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .dark-input {
+      flex: 1;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 10px 12px;
+      color: var(--text-primary);
+      font-size: 13px;
+      font-family: inherit;
+      outline: none;
+      transition: border-color 0.18s;
+    }
+
+    .dark-input:focus {
+      border-color: rgba(255,255,255,0.45);
+    }
+
+    .dark-btn {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 0 14px;
+      color: var(--text-primary);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.16s, border-color 0.16s;
+    }
+
+    .dark-btn:hover {
+      background: var(--bg-card-hover);
+      border-color: var(--border-strong);
+    }
+
+    .preset-chips {
+      display: flex;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      gap: 6px;
+      margin-bottom: 10px;
+      padding-bottom: 2px;
+      scrollbar-width: none;
+    }
+
+    .preset-chips::-webkit-scrollbar {
+      display: none;
+    }
+
+    .preset-chip {
+      flex-shrink: 0;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      border-radius: var(--radius-pill);
+      padding: 5px 11px;
+      font-size: 11px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .preset-chip:hover, .preset-chip.active {
+      background: #23232a;
+      color: var(--text-primary);
+      border-color: rgba(255,255,255,0.4);
+    }
+
+    .map-wrapper {
+      position: relative;
+      width: 100%;
+      height: 270px;
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: #141418;
+      margin-bottom: 10px;
+    }
+
+    #leaflet-map {
+      width: 100%;
+      height: 100%;
+      background: #141418;
+    }
+
+    /* Center capture reticle on map */
+    .map-reticle {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 132px;
+      height: 132px;
+      border: 1.5px solid rgba(255, 255, 255, 0.92);
+      border-radius: 50%;
+      box-shadow: 0 0 0 999px rgba(0, 0, 0, 0.48), inset 0 0 18px rgba(255,255,255,0.08);
+      pointer-events: none;
+      z-index: 450;
+      transition: border-radius 0.2s, width 0.2s, height 0.2s;
+      display: grid;
+      place-items: center;
+    }
+
+    .map-delta-pill {
+      background: rgba(20, 20, 25, 0.72);
+      backdrop-filter: blur(6px);
+      border: 1px solid rgba(255,255,255,0.22);
+      color: #ffffff;
+      border-radius: var(--radius-pill);
+      padding: 3px 9px;
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.02em;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      z-index: 2;
+    }
+
+    /* Floating map layer & DEM source toggles */
+    .map-toggles-stack {
+      position: absolute;
+      bottom: 8px;
+      left: 8px;
+      z-index: 465;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 5px;
+      pointer-events: auto;
+    }
+
+    .seg-toggle {
+      display: inline-flex;
+      align-items: center;
+      background: rgba(16, 16, 20, 0.86);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255,255,255,0.14);
+      border-radius: var(--radius-pill);
+      padding: 2px;
+      gap: 2px;
+    }
+
+    .seg-btn {
+      background: transparent;
+      border: none;
+      color: #c8c8d2;
+      border-radius: var(--radius-pill);
+      padding: 4px 10px;
+      font-size: 11px;
+      font-weight: 500;
+      font-family: inherit;
+      cursor: pointer;
+      transition: background 0.16s, color 0.16s;
+      line-height: 1.2;
+    }
+
+    .seg-btn:hover {
+      color: #ffffff;
+    }
+
+    .seg-btn.active {
+      background: #f5f5f7;
+      color: #09090b;
+    }
+
+    .map-coords-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+      padding: 0 2px;
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+
+    .map-coords-place {
+      color: var(--text-primary);
+      font-weight: 500;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .map-coords-nums {
+      font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
+    }
+
+    .north-btn {
+      background: #1f1f27;
+      border: 1px solid var(--border-strong);
+      color: var(--text-primary);
+      border-radius: var(--radius-pill);
+      padding: 2px 9px;
+      font-size: 10px;
+      cursor: pointer;
+      margin-left: 6px;
+      transition: background 0.15s;
+    }
+
+    .north-btn:hover {
+      background: #2c2c38;
+    }
+
+    .map-reticle.rect {
+      border-radius: 18px;
+      width: 96px;
+      height: 132px;
+    }
+
+    .map-reticle.square {
+      border-radius: 16px;
+      width: 112px;
+      height: 112px;
+    }
+
+    .map-reticle.oval {
+      border-radius: 50%;
+      width: 102px;
+      height: 128px;
+    }
+
+
+
+    .map-fetch-btn {
+      position: absolute;
+      bottom: 8px;
+      right: 8px;
+      z-index: 460;
+      background: var(--accent-white);
+      color: var(--accent-dark);
+      border: none;
+      border-radius: var(--radius-pill);
+      padding: 6px 12px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      cursor: pointer;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.45);
+      transition: transform 0.12s, opacity 0.16s;
+    }
+
+    .map-fetch-btn:active {
+      transform: scale(0.96);
+    }
+
+    /* Dark theme leaflet tweaks */
+    .leaflet-container {
+      font-family: var(--font-sans) !important;
+    }
+    .leaflet-control-zoom a {
+      background: #141418 !important;
+      color: #f4f4f6 !important;
+      border-color: #2a2a33 !important;
+    }
+    .leaflet-control-attribution {
+      background: rgba(10,10,12,0.7) !important;
+      color: #666 !important;
+      font-size: 9px !important;
+    }
+    .leaflet-control-attribution a {
+      color: #888 !important;
+    }
+
+    .elev-stats-bar {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .stat-box {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 8px 10px;
+    }
+
+    .stat-label {
+      font-size: 10px;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .stat-val {
+      margin-top: 3px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Sliders & Controls */
+    .control-group {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 13px 14px;
+      margin-bottom: 11px;
+    }
+
+    .control-group-title {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--text-secondary);
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .slider-row {
+      margin-bottom: 13px;
+    }
+
+    .slider-row:last-child {
+      margin-bottom: 0;
+    }
+
+    .slider-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 6px;
+    }
+
+    .slider-label {
+      font-size: 13px;
+      color: var(--text-primary);
+      font-weight: 400;
+    }
+
+    .slider-hint {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .slider-val {
+      font-size: 12px;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+      font-weight: 500;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 4px;
+      background: #2b2b34;
+      border-radius: 99px;
+      outline: none;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #f5f5f7;
+      border: 2px solid #0b0b0d;
+      box-shadow: 0 0 0 1px rgba(255,255,255,0.45);
+      cursor: pointer;
+      transition: transform 0.12s;
+    }
+
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.12);
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #f5f5f7;
+      border: 2px solid #0b0b0d;
+      cursor: pointer;
+    }
+
+    /* Interactive XY Shift Pad */
+    .pad-layout {
+      display: grid;
+      grid-template-columns: 110px 1fr;
+      gap: 14px;
+      align-items: center;
+    }
+
+    .xy-pad {
+      width: 110px;
+      height: 110px;
+      border-radius: 12px;
+      background:
+        linear-gradient(to right, transparent 49.5%, rgba(255,255,255,0.1) 50%, transparent 50.5%),
+        linear-gradient(to bottom, transparent 49.5%, rgba(255,255,255,0.1) 50%, transparent 50.5%),
+        #0d0d11;
+      border: 1px solid var(--border-strong);
+      position: relative;
+      cursor: crosshair;
+      touch-action: none;
+      overflow: hidden;
+    }
+
+    .xy-dot {
+      position: absolute;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #fff;
+      border: 2px solid #09090b;
+      box-shadow: 0 0 10px rgba(255,255,255,0.65);
+      transform: translate(-50%, -50%);
+      left: 50%;
+      top: 50%;
+      pointer-events: none;
+    }
+
+    .mini-reset-link {
+      background: none;
+      border: none;
+      color: var(--text-secondary);
+      font-size: 11px;
+      cursor: pointer;
+      text-decoration: underline;
+    }
+
+    .mini-reset-link:hover {
+      color: var(--text-primary);
+    }
+
+    /* Finish selector pills */
+    .finish-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .finish-btn {
+      background: #121216;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 10px 8px;
+      color: var(--text-secondary);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      transition: all 0.16s;
+    }
+
+    .finish-btn.active {
+      border-color: #ffffff;
+      color: var(--text-primary);
+      background: #1b1b22;
+    }
+
+    .swatch {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      border: 1px solid rgba(255,255,255,0.2);
+    }
+
+    .swatch-polished {
+      background: linear-gradient(135deg, #ffffff 0%, #9a9da6 45%, #2b2d33 55%, #e5e7ec 100%);
+    }
+    .swatch-satin {
+      background: linear-gradient(135deg, #d8dae0 0%, #8b8f99 55%, #5b5e66 100%);
+    }
+    .swatch-oxidized {
+      background: linear-gradient(135deg, #d2d4da 0%, #4b4d55 48%, #16171a 100%);
+    }
+    .swatch-gold {
+      background: linear-gradient(135deg, #fff5c8 0%, #e5b84b 45%, #8a6416 62%, #f7d97e 100%);
+    }
+    .swatch-rosegold {
+      background: linear-gradient(135deg, #ffe7de 0%, #e49c85 48%, #8f503e 65%, #f5c1af 100%);
+    }
+    .swatch-gold-satin {
+      background: linear-gradient(135deg, #f3d789 0%, #cfa348 55%, #947129 100%);
+    }
+
+    .city-badge {
+      display: inline-block;
+      font-size: 9px;
+      letter-spacing: 0.08em;
+      padding: 2px 6px;
+      border-radius: 99px;
+      background: rgba(255,255,255,0.1);
+      color: #f5f5f7;
+    }
+
+    .quality-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+
+    .quality-btn {
+      background: #121216;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 8px 4px;
+      color: var(--text-secondary);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      font-family: inherit;
+      transition: all 0.16s;
+    }
+
+    .quality-btn:hover {
+      border-color: var(--border-strong);
+      color: var(--text-primary);
+    }
+
+    .quality-btn.active {
+      border-color: #ffffff;
+      background: #1d1d25;
+      color: var(--text-primary);
+    }
+
+    .quality-name {
+      font-size: 11px;
+      font-weight: 500;
+    }
+
+    .quality-sub {
+      font-size: 9.5px;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .quality-btn.active .quality-sub {
+      color: var(--text-secondary);
+    }
+
+    /* Toggle row */
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 0;
+    }
+
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 40px;
+      height: 22px;
+    }
+
+    .switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .switch-slider {
+      position: absolute;
+      cursor: pointer;
+      inset: 0;
+      background-color: #282832;
+      border-radius: 99px;
+      transition: 0.2s;
+    }
+
+    .switch-slider:before {
+      position: absolute;
+      content: "";
+      height: 16px;
+      width: 16px;
+      left: 3px;
+      bottom: 3px;
+      background-color: #b5b5c0;
+      border-radius: 50%;
+      transition: 0.2s;
+    }
+
+    .switch input:checked + .switch-slider {
+      background-color: #f4f4f6;
+    }
+
+    .switch input:checked + .switch-slider:before {
+      transform: translateX(18px);
+      background-color: #09090b;
+    }
+
+    /* Custom file upload button */
+    .upload-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .upload-btn {
+      flex: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      background: var(--bg-card);
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--radius-md);
+      padding: 9px 12px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      cursor: pointer;
+      transition: all 0.16s;
+    }
+
+    .upload-btn:hover {
+      border-color: #fff;
+      color: var(--text-primary);
+    }
+
+    /* Step 4 Summary */
+    .summary-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    .summary-table tr {
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+    }
+
+    .summary-table tr:last-child {
+      border-bottom: none;
+    }
+
+    .summary-table td {
+      padding: 9px 0;
+    }
+
+    .summary-table td:first-child {
+      color: var(--text-secondary);
+    }
+
+    .summary-table td:last-child {
+      text-align: right;
+      color: var(--text-primary);
+      font-weight: 500;
+    }
+
+    .action-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      margin-top: 14px;
+    }
+
+    .primary-block-btn {
+      width: 100%;
+      background: var(--accent-white);
+      color: var(--accent-dark);
+      border: none;
+      border-radius: var(--radius-pill);
+      padding: 13px 18px;
+      font-family: var(--font-display);
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: transform 0.12s, background 0.16s;
+    }
+
+    .primary-block-btn:hover {
+      background: #ffffff;
+    }
+
+    .primary-block-btn:active {
+      transform: scale(0.985);
+    }
+
+    .secondary-block-btn {
+      width: 100%;
+      background: #1a1a20;
+      color: var(--text-primary);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-pill);
+      padding: 11px 18px;
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .secondary-block-btn:hover {
+      background: #23232c;
+    }
+
+    /* Bottom Footer Bar (matches screenshot!) */
+    .bottom-bar {
+      height: 68px;
+      min-height: 68px;
+      background: #0b0b0e;
+      border-top: 1px solid var(--border);
+      padding: 0 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      z-index: 25;
+    }
+
+    .progress-pills {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex: 1;
+      max-width: 190px;
+    }
+
+    .progress-pill {
+      height: 4px;
+      flex: 1;
+      border-radius: 99px;
+      background: #292931;
+      cursor: pointer;
+      transition: background 0.25s;
+    }
+
+    .progress-pill.active {
+      background: #ffffff;
+    }
+
+    .progress-pill.done {
+      background: #777784;
+    }
+
+    .cta-next-btn {
+      background: var(--accent-white);
+      color: var(--accent-dark);
+      border: none;
+      border-radius: var(--radius-pill);
+      padding: 13px 26px;
+      font-family: var(--font-display);
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      transition: transform 0.12s, background 0.16s;
+      white-space: nowrap;
+    }
+
+    .cta-next-btn:hover {
+      background: #ffffff;
+    }
+
+    .cta-next-btn:active {
+      transform: scale(0.97);
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      top: 70px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-14px);
+      background: rgba(24, 24, 30, 0.96);
+      border: 1px solid rgba(255,255,255,0.18);
+      color: var(--text-primary);
+      padding: 9px 16px;
+      border-radius: var(--radius-pill);
+      font-size: 12px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s, transform 0.22s;
+      z-index: 9999;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.55);
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Desktop Split Layout */
+    @media (min-width: 920px) {
+      .workspace {
+        flex-direction: row;
+      }
+
+      .viewport-pane {
+        flex: 1 1 auto;
+        height: 100%;
+      }
+
+      .config-pane {
+        flex: 0 0 430px;
+        width: 430px;
+        height: 100%;
+        border-top: none;
+        border-left: 1px solid var(--border);
+      }
+
+      .map-wrapper {
+        height: 300px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <!-- Organic topographic contour logo -->
+        <svg class="brand-logo" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M32 6C44 5 55 15 57 27C59 39 51 54 38 57C25 60 11 53 8 40C5 27 11 14 21 9C25 7 28 6 32 6Z" stroke="#6d6d78" stroke-width="1.1"/>
+          <path d="M31 12C41 11 49 18 51 28C53 38 46 49 36 51C26 53 16 47 14 37C12 27 17 17 24 14C27 12.5 29 12 31 12Z" stroke="#9d9da8" stroke-width="1.1"/>
+          <path d="M32 18C39 18 44 23 45 30C46 37 41 44 34 45C27 46 20 41 19 34C18 27 23 20 28 18.8C29.5 18.3 31 18 32 18Z" stroke="#d4d4dc" stroke-width="1.2"/>
+          <path d="M32 24C36 24 39 27 39.5 31.5C40 36 37 39.5 32.5 40C28 40.5 24.5 37.5 24 33C23.5 28.5 27 24 32 24Z" stroke="#ffffff" stroke-width="1.3"/>
+        </svg>
+        <div class="brand-title">КАРТА<br/>ПАМЯТИ</div>
+      </div>
+
+      <div class="topbar-actions">
+        <button class="icon-pill-btn" id="btn-export-top" title="Скачать 3D модель STL">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          STL
+        </button>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <!-- 3D Silver Viewport -->
+      <section class="viewport-pane">
+        <div id="three-container"></div>
+
+        <div class="viewport-badges">
+          <div class="status-chip" id="dem-status">
+            <span class="status-dot live" id="dem-dot"></span>
+            <span id="dem-status-text">Эльбрус · Рельеф</span>
+          </div>
+
+          <div class="viewport-tools">
+            <button class="mini-tool-btn active" id="btn-autorotate" title="Автовращение">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+            </button>
+            <button class="mini-tool-btn" id="btn-reset-cam" title="Сбросить камеру">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M3 12h3m12 0h3M12 3v3m0 12v3"/></svg>
+            </button>
+            <button class="mini-tool-btn" id="btn-wireframe" title="Сетка модели">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="12 2 22 8.5 22 15.5 12 22 2 15.5 2 8.5 12 2"/><line x1="12" y1="22" x2="12" y2="15.5"/><polyline points="22 8.5 12 15.5 2 8.5"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="model-hud">
+          <div class="model-hud-left">
+            <div class="model-hud-title" id="hud-title">КРУГ · 20 ММ</div>
+          </div>
+          <div class="model-hud-right">
+            <button class="share-pill" id="btn-share">Поделиться</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Configurator Panel -->
+      <aside class="config-pane">
+        <div class="step-bar">
+          <button class="step-nav-arrow" id="btn-step-prev" aria-label="Назад">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
+          <div class="step-heading" id="step-heading">форма <span>1/4</span></div>
+          <button class="step-nav-arrow" id="btn-step-next" aria-label="Вперёд">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="9 18 15 12 9 6"/></svg>
+          </button>
+        </div>
+
+        <div class="step-content">
+          <!-- STEP 1: FORMA -->
+          <div class="step-panel active" id="step-1">
+            <div class="cat-title">Кулоны и жетоны</div>
+            <div class="model-grid" id="grid-pendants"></div>
+
+            <div class="cat-title">Кольца и печатки</div>
+            <div class="model-grid" id="grid-rings"></div>
+          </div>
+
+          <!-- STEP 2: RELIEF MAP -->
+          <div class="step-panel" id="step-2">
+            <div class="search-row">
+              <input type="text" class="dark-input" id="map-search-input" placeholder="Найти гору, город, координаты..." />
+              <button class="dark-btn" id="map-search-btn">Найти</button>
+            </div>
+
+            <div class="preset-chips" id="location-presets"></div>
+
+            <div class="map-wrapper">
+              <div id="leaflet-map"></div>
+              <div class="map-reticle" id="map-reticle">
+                <span class="map-delta-pill" id="map-delta-pill">↕ — м</span>
+              </div>
+              <div class="map-toggles-stack">
+                <div class="seg-toggle" id="basemap-toggle" role="group" aria-label="Слой карты">
+                  <button type="button" class="seg-btn active" data-layer="topo">Рельеф</button>
+                  <button type="button" class="seg-btn" data-layer="streets">Улицы</button>
+                  <button type="button" class="seg-btn" data-layer="satellite">Спутник</button>
+                </div>
+                <div class="seg-toggle" id="dem-source-toggle" role="group" aria-label="Источник высот">
+                  <button type="button" class="seg-btn active" data-dem="terrarium">Terrarium</button>
+                  <button type="button" class="seg-btn" data-dem="openmeteo">Open-Meteo</button>
+                  <button type="button" class="seg-btn" data-dem="osm_city">Город 3D</button>
+                </div>
+              </div>
+              <button class="map-fetch-btn" id="btn-pull-dem">Обновить</button>
+            </div>
+
+            <div class="map-coords-strip">
+              <span class="map-coords-place" id="map-place-readout">Эльбрус</span>
+              <span class="map-coords-nums" id="map-coords-readout">43.3499° N, 42.4453° E</span>
+            </div>
+
+            <div class="elev-stats-bar">
+              <div class="stat-box">
+                <div class="stat-label">Мин. высота</div>
+                <div class="stat-val" id="stat-min">—</div>
+              </div>
+              <div class="stat-box">
+                <div class="stat-label">Макс. высота</div>
+                <div class="stat-val" id="stat-max">—</div>
+              </div>
+              <div class="stat-box">
+                <div class="stat-label">Перепад</div>
+                <div class="stat-val" id="stat-delta">—</div>
+              </div>
+            </div>
+
+            <div class="control-group">
+              <div class="control-group-title">
+                <span>Позиция рельефа на изделии</span>
+                <button class="mini-reset-link" id="btn-reset-pos">Сбросить</button>
+              </div>
+              <div class="pad-layout">
+                <div class="xy-pad" id="xy-pad" title="Тяните, чтобы сдвинуть горы на модели">
+                  <div class="xy-dot" id="xy-dot"></div>
+                </div>
+                <div>
+                  <div class="slider-row">
+                    <div class="slider-header">
+                      <span class="slider-label">Масштаб охвата</span>
+                      <span class="slider-val" id="val-capture-km">14 км</span>
+                    </div>
+                    <input type="range" id="rng-capture-km" min="0" max="100" step="1" value="73" />
+                  </div>
+                  <div class="slider-row">
+                    <div class="slider-header">
+                      <span class="slider-label">Разворот</span>
+                      <span>
+                        <span class="slider-val" id="val-rotation">0°</span>
+                        <button type="button" class="north-btn" id="btn-north">север</button>
+                      </span>
+                    </div>
+                    <input type="range" id="rng-rotation" min="0" max="360" step="1" value="0" />
+                  </div>
+                </div>
+              </div>
+              <div class="upload-row">
+                <label class="upload-btn">
+                  <input type="file" id="file-heightmap" accept="image/*" hidden />
+                  <span>Загрузить свою карту высот (PNG/JPG)</span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <!-- STEP 3: SCULPTING & SILVER FINISH -->
+          <div class="step-panel" id="step-3">
+            <div class="control-group">
+              <div class="control-group-title">
+                <span>Амплитуда и острота гор</span>
+                <button class="mini-reset-link" id="btn-reset-relief">По умолчанию</button>
+              </div>
+
+              <div class="slider-row">
+                <div class="slider-header">
+                  <div>
+                    <div class="slider-label">Амплитуда рельефа</div>
+                    <div class="slider-hint">Максимальная высота гор над базой</div>
+                  </div>
+                  <span class="slider-val" id="val-amplitude">2.4 мм</span>
+                </div>
+                <input type="range" id="rng-amplitude" min="0.3" max="4.8" step="0.1" value="2.4" />
+              </div>
+
+              <div class="slider-row">
+                <div class="slider-header">
+                  <div>
+                    <div class="slider-label">Сглаживание (острота граней)</div>
+                    <div class="slider-hint">0 — бритвенно-острые, 10 — мягкие для носки</div>
+                  </div>
+                  <span class="slider-val" id="val-smooth">1</span>
+                </div>
+                <input type="range" id="rng-smooth" min="0" max="10" step="1" value="1" />
+              </div>
+
+              <div class="slider-row">
+                <div class="slider-header">
+                  <div>
+                    <div class="slider-label">Затупление пиков</div>
+                    <div class="slider-hint">Округляет только острые вершины печаток</div>
+                  </div>
+                  <span class="slider-val" id="val-peak-round">15%</span>
+                </div>
+                <input type="range" id="rng-peak-round" min="0" max="100" step="5" value="15" />
+              </div>
+
+              <div class="slider-row">
+                <div class="slider-header">
+                  <div>
+                    <div class="slider-label">Уровень среза (плоское поле)</div>
+                    <div class="slider-hint">Зеркальная база как в фирменном стиле</div>
+                  </div>
+                  <span class="slider-val" id="val-cutoff">32%</span>
+                </div>
+                <input type="range" id="rng-cutoff" min="0" max="75" step="1" value="32" />
+              </div>
+
+              <div class="slider-row">
+                <div class="slider-header">
+                  <div>
+                    <div class="slider-label">Отступ от бортика</div>
+                    <div class="slider-hint">Плавное затухание рельефа к краю</div>
+                  </div>
+                  <span class="slider-val" id="val-rim-fade">8%</span>
+                </div>
+                <input type="range" id="rng-rim-fade" min="0" max="35" step="1" value="8" />
+              </div>
+
+              <div class="toggle-row">
+                <div>
+                  <div class="slider-label">Инвертировать рельеф</div>
+                  <div class="slider-hint">Глубокая гравировка (впадина) вместо гор</div>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" id="chk-invert" />
+                  <span class="switch-slider"></span>
+                </label>
+              </div>
+            </div>
+
+            <div class="control-group" id="city-controls-group" style="display: none;">
+              <div class="control-group-title">
+                <span>Застройка и улицы <span class="city-badge" id="city-count-badge">OSM 3D</span></span>
+                <button class="mini-reset-link" id="btn-reset-city">Сбросить</button>
+              </div>
+
+              <div class="slider-row">
+                <div class="slider-header">
+                  <div>
+                    <div class="slider-label">Высота зданий</div>
+                    <div class="slider-hint">Масштаб этажности и высоты домов из OSM</div>
+                  </div>
+                  <span class="slider-val" id="val-bldg-scale">1.15×</span>
+                </div>
+                <input type="range" id="rng-bldg-scale" min="0" max="2.5" step="0.05" value="1.15" />
+              </div>
+
+              <div class="slider-row">
+                <div class="slider-header">
+                  <div>
+                    <div class="slider-label">Рельеф земли под городом</div>
+                    <div class="slider-hint">0% — ровный квартал, 100% — холмы + дома</div>
+                  </div>
+                  <span class="slider-val" id="val-terrain-mix">30%</span>
+                </div>
+                <input type="range" id="rng-terrain-mix" min="0" max="100" step="5" value="30" />
+              </div>
+
+              <div class="slider-row">
+                <div class="slider-header">
+                  <div>
+                    <div class="slider-label">Глубина улиц и рек</div>
+                    <div class="slider-hint">Проработка дорог и водоёмов между кварталами</div>
+                  </div>
+                  <span class="slider-val" id="val-road-depth">35%</span>
+                </div>
+                <input type="range" id="rng-road-depth" min="0" max="100" step="5" value="35" />
+              </div>
+            </div>
+
+            <div class="control-group" id="ring-size-group" style="display: none;">
+              <div class="control-group-title"><span>Размер кольца</span></div>
+              <div class="slider-row">
+                <div class="slider-header">
+                  <span class="slider-label">Внутренний диаметр</span>
+                  <span class="slider-val" id="val-ring-size">18.5 мм</span>
+                </div>
+                <input type="range" id="rng-ring-size" min="15.5" max="22.5" step="0.5" value="18.5" />
+              </div>
+            </div>
+
+            <div class="control-group">
+              <div class="control-group-title">
+                <span>Детализация 3D-модели</span>
+                <span class="city-badge" id="polycount-badge">— треуг.</span>
+              </div>
+              <div class="quality-grid" id="quality-grid">
+                <button type="button" class="quality-btn" data-quality="standard">
+                  <span class="quality-name">Стандарт</span>
+                  <span class="quality-sub">220×220</span>
+                </button>
+                <button type="button" class="quality-btn active" data-quality="high">
+                  <span class="quality-name">Высокая</span>
+                  <span class="quality-sub">340×340</span>
+                </button>
+                <button type="button" class="quality-btn" data-quality="ultra">
+                  <span class="quality-name">Ультра</span>
+                  <span class="quality-sub">480×480</span>
+                </button>
+                <button type="button" class="quality-btn" data-quality="max">
+                  <span class="quality-name">Макс</span>
+                  <span class="quality-sub">600×600</span>
+                </button>
+              </div>
+              <div class="slider-hint" style="margin-top: 8px;">При перетаскивании ползунков включается быстрый предпросмотр, затем сетка автоматически достраивается до полной точности.</div>
+            </div>
+
+            <div class="control-group">
+              <div class="control-group-title"><span>Металл и отделка</span></div>
+              <div class="finish-grid">
+                <button class="finish-btn active" data-finish="polished">
+                  <span class="swatch swatch-polished"></span>
+                  <span>Серебро</span>
+                </button>
+                <button class="finish-btn" data-finish="satin">
+                  <span class="swatch swatch-satin"></span>
+                  <span>Сатин 925</span>
+                </button>
+                <button class="finish-btn" data-finish="oxidized">
+                  <span class="swatch swatch-oxidized"></span>
+                  <span>Чернение</span>
+                </button>
+                <button class="finish-btn" data-finish="gold">
+                  <span class="swatch swatch-gold"></span>
+                  <span>Золото</span>
+                </button>
+                <button class="finish-btn" data-finish="rosegold">
+                  <span class="swatch swatch-rosegold"></span>
+                  <span>Розовое</span>
+                </button>
+                <button class="finish-btn" data-finish="gold_satin">
+                  <span class="swatch swatch-gold-satin"></span>
+                  <span>Золото мат</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- STEP 4: SUMMARY & EXPORT -->
+          <div class="step-panel" id="step-4">
+            <div class="control-group">
+              <div class="control-group-title"><span>Параметры изделия</span></div>
+              <table class="summary-table">
+                <tr><td>Модель</td><td id="sum-model">Круг · 20 мм</td></tr>
+                <tr><td>Локация</td><td id="sum-location">Эльбрус</td></tr>
+                <tr><td>Координаты</td><td id="sum-coords">43.3499, 42.4453</td></tr>
+                <tr><td>Высота рельефа</td><td id="sum-amp">2.4 мм</td></tr>
+                <tr><td>Сглаживание / Пики</td><td id="sum-smooth">1 / 15%</td></tr>
+                <tr><td>Плоское поле</td><td id="sum-cutoff">32%</td></tr>
+                <tr><td>Отделка</td><td id="sum-finish">Полированное серебро 925</td></tr>
+                <tr><td>Детализация сетки</td><td id="sum-quality">Высокая · — треуг.</td></tr>
+                <tr><td>Масштаб STL</td><td>1:1 (в миллиметрах)</td></tr>
+              </table>
+            </div>
+
+            <div class="action-stack">
+              <button class="primary-block-btn" id="btn-download-stl">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                Скачать 3D-модель (.STL)
+              </button>
+              <button class="secondary-block-btn" id="btn-copy-link">
+                Скопировать ссылку на конфиг
+              </button>
+              <button class="secondary-block-btn" id="btn-screenshot">
+                Сохранить рендер (.PNG)
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom Action Bar -->
+        <footer class="bottom-bar">
+          <div class="progress-pills" id="progress-pills">
+            <div class="progress-pill active" data-step="1"></div>
+            <div class="progress-pill" data-step="2"></div>
+            <div class="progress-pill" data-step="3"></div>
+            <div class="progress-pill" data-step="4"></div>
+          </div>
+          <button class="cta-next-btn" id="btn-cta-next">
+            <span id="cta-label">ДАЛЕЕ</span>
+            <span>→</span>
+          </button>
+        </footer>
+      </aside>
+    </div>
+  </div>
+
+  <div class="toast" id="toast">Ссылка скопирована</div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { STLExporter } from 'three/addons/exporters/STLExporter.js';
+
+    // =========================================================================
+    // 1. CATALOG OF MODELS (pre-designated relief planes!)
+    // =========================================================================
+    const MODELS = [
+      // Pendants & Tags
+      { id: 'circle_20', category: 'pendant', type: 'circle', name: 'КРУГ', sizeLabel: '20 ММ', radius: 10.0, thickness: 2.3, hasBail: true, reticle: 'circle' },
+      { id: 'circle_25', category: 'pendant', type: 'circle', name: 'КРУГ', sizeLabel: '25 ММ', radius: 12.5, thickness: 2.5, hasBail: true, reticle: 'circle' },
+      { id: 'circle_30', category: 'pendant', type: 'circle', name: 'КРУГ', sizeLabel: '30 ММ', radius: 15.0, thickness: 2.8, hasBail: true, reticle: 'circle' },
+      { id: 'dogtag',    category: 'pendant', type: 'roundedRect', name: 'ЖЕТОН', sizeLabel: '20×34 ММ', hw: 10.0, hh: 17.0, cr: 4.5, thickness: 2.4, hasBail: true, reticle: 'rect' },
+      { id: 'square_22', category: 'pendant', type: 'roundedRect', name: 'КВАДРАТ', sizeLabel: '22 ММ', hw: 11.0, hh: 11.0, cr: 3.2, thickness: 2.5, hasBail: true, reticle: 'square' },
+      { id: 'hex_24',    category: 'pendant', type: 'hex', name: 'ГЕКСАГОН', sizeLabel: '24 ММ', radius: 12.0, thickness: 2.5, hasBail: true, reticle: 'circle' },
+      // Rings & Signets
+      { id: 'signet_circle', category: 'ring', type: 'signetCircle', name: 'ПЕЧАТКА', sizeLabel: 'КРУГ 14 ММ', faceR: 7.2, reticle: 'circle' },
+      { id: 'signet_oval',   category: 'ring', type: 'signetOval',   name: 'ПЕЧАТКА', sizeLabel: 'ОВАЛ 13×16', faceRx: 6.5, faceRy: 8.2, reticle: 'oval' },
+      { id: 'signet_rect',   category: 'ring', type: 'signetRect',   name: 'ПЕЧАТКА', sizeLabel: 'ПРЯМОУГ.', faceHw: 6.4, faceHh: 7.8, faceCr: 2.2, reticle: 'rect' },
+      { id: 'band_ring',     category: 'ring', type: 'bandRing',     name: 'КОЛЬЦО',  sizeLabel: 'ОБОДОК 8 ММ', bandW: 8.0, bandT: 2.0, reticle: 'rect' }
+    ];
+
+    const PRESET_LOCATIONS = [
+      { name: 'Эльбрус', lat: 43.3499, lon: 42.4453, km: 14, mode: 'terrain' },
+      { name: 'Домбай', lat: 43.2890, lon: 41.6225, km: 12, mode: 'terrain' },
+      { name: 'Красная Поляна', lat: 43.6790, lon: 40.2890, km: 16, mode: 'terrain' },
+      { name: 'Москва-Сити', lat: 55.7495, lon: 37.5378, km: 0.75, mode: 'osm_city' },
+      { name: 'Москва (квартал)', lat: 55.6009, lon: 37.5916, km: 0.65, mode: 'osm_city' },
+      { name: 'Петербург (центр)', lat: 59.9390, lon: 30.3158, km: 0.75, mode: 'osm_city' },
+      { name: 'Манхэттен', lat: 40.7580, lon: -73.9855, km: 0.7, mode: 'osm_city' },
+      { name: 'Маттерхорн', lat: 45.9766, lon: 7.6585, km: 9, mode: 'terrain' },
+      { name: 'Фудзи', lat: 35.3606, lon: 138.7274, km: 18, mode: 'terrain' },
+      { name: 'Белуха (Алтай)', lat: 49.8069, lon: 86.5897, km: 15, mode: 'terrain' }
+    ];
+
+    const STEP_TITLES = [
+      { title: 'форма', num: '1/4' },
+      { title: 'рельеф', num: '2/4' },
+      { title: 'настройка', num: '3/4' },
+      { title: 'итог', num: '4/4' }
+    ];
+
+    const FINISH_LABELS = {
+      polished: 'Полированное серебро 925',
+      satin: 'Сатинированное серебро 925',
+      oxidized: 'Чернёное серебро 925',
+      gold: 'Жёлтое золото 585 (полировка)',
+      rosegold: 'Розовое золото 585 (полировка)',
+      gold_satin: 'Жёлтое золото 585 (сатин)'
+    };
+
+    const MESH_QUALITIES = {
+      standard: { label: 'Стандарт (220×220)', plateN: 220, bandN: 168, bandCirc: 260, bandW: 72,  bailSteps: 58, bailProf: 28, shankU: 96,  shankV: 36 },
+      high:     { label: 'Высокая (340×340)',  plateN: 340, bandN: 240, bandCirc: 360, bandW: 100, bailSteps: 72, bailProf: 36, shankU: 120, shankV: 44 },
+      ultra:    { label: 'Ультра (480×480)',   plateN: 480, bandN: 320, bandCirc: 460, bandW: 132, bailSteps: 84, bailProf: 42, shankU: 144, shankV: 52 },
+      max:      { label: 'Макс (600×600)',     plateN: 600, bandN: 400, bandCirc: 560, bandW: 164, bailSteps: 96, bailProf: 48, shankU: 160, shankV: 56 }
+    };
+
+    const KM_MIN = 0.25;
+    const KM_MAX = 60.0;
+    function sliderToKm(val) {
+      const t = Math.max(0, Math.min(100, val)) / 100;
+      const km = KM_MIN * Math.pow(KM_MAX / KM_MIN, t);
+      return km < 1 ? Math.round(km * 20) / 20 : (km < 5 ? Math.round(km * 10) / 10 : Math.round(km));
+    }
+    function kmToSlider(km) {
+      const clamped = Math.max(KM_MIN, Math.min(KM_MAX, km));
+      return Math.round((Math.log(clamped / KM_MIN) / Math.log(KM_MAX / KM_MIN)) * 100);
+    }
+    function formatCaptureKm(km) {
+      if (km < 1) return `${Math.round(km * 1000)} м`;
+      if (km < 5) return `${km.toFixed(1)} км`;
+      return `${Math.round(km)} км`;
+    }
+
+    // =========================================================================
+    // 2. APPLICATION STATE
+    // =========================================================================
+    const state = {
+      step: 1,
+      modelId: 'circle_20',
+      locationName: 'Эльбрус',
+      lat: 43.3499,
+      lon: 42.4453,
+      captureKm: 14,
+      offsetX: 0,      // -0.45 .. 0.45
+      offsetY: 0,      // -0.45 .. 0.45
+      rotationDeg: 0,  // 0 .. 360
+      amplitude: 2.4,  // mm
+      smooth: 1,       // 0 .. 10 passes
+      peakRound: 15,   // 0 .. 100 %
+      cutoff: 32,      // 0 .. 75 %
+      rimFade: 8,      // 0 .. 35 %
+      invert: false,
+      ringDiameter: 18.5, // mm
+      finish: 'polished',
+      wireframe: false,
+      autoRotate: true,
+      // Raw DEM & City buffers
+      rawSize: 320,
+      rawDEM: null,
+      rawBuildings: null,        // Float32Array in meters (for osm_city)
+      rawRoads: null,            // Float32Array 0..1 (for osm_city)
+      maxBldgHeight: 0,
+      buildingCount: 0,
+      buildingScale: 1.15,       // 0..2.5
+      terrainMix: 30,            // 0..100 %
+      roadDepth: 35,             // 0..100 %
+      minElev: 2680,
+      maxElev: 5642,
+      demSource: 'procedural',
+      mapLayer: 'topo',          // 'topo' | 'streets' | 'satellite'
+      demProvider: 'terrarium',  // 'terrarium' | 'openmeteo' | 'osm_city'
+      meshQuality: 'high',       // 'standard' | 'high' | 'ultra' | 'max'
+      triangleCount: 0
+    };
+
+    // Restore from URL hash if present
+    function loadStateFromHash() {
+      try {
+        if (location.hash && location.hash.startsWith('#cfg=')) {
+          const decoded = JSON.parse(decodeURIComponent(atob(location.hash.slice(5))));
+          Object.assign(state, decoded);
+        }
+      } catch (e) { /* ignore invalid hash */ }
+    }
+    loadStateFromHash();
+
+    // =========================================================================
+    // 3. PROCEDURAL FALLBACK & HEIGHTMAP PIPELINE
+    // =========================================================================
+    function hash2(x, y) {
+      const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+      return s - Math.floor(s);
+    }
+
+    function valueNoise(x, y) {
+      const ix = Math.floor(x), iy = Math.floor(y);
+      const fx = x - ix, fy = y - iy;
+      const ux = fx * fx * (3 - 2 * fx);
+      const uy = fy * fy * (3 - 2 * fy);
+      const a = hash2(ix, iy);
+      const b = hash2(ix + 1, iy);
+      const c = hash2(ix, iy + 1);
+      const d = hash2(ix + 1, iy + 1);
+      return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+    }
+
+    function generateProceduralAlpineDEM(size = 256, seedLat = 43.35, seedLon = 42.45) {
+      const data = new Float32Array(size * size);
+      const ox = (seedLat * 7.13) % 100;
+      const oy = (seedLon * 5.71) % 100;
+      let minV = Infinity, maxV = -Infinity;
+
+      for (let j = 0; j < size; j++) {
+        for (let i = 0; i < size; i++) {
+          const nx = (i / size) * 3.8 + ox;
+          const ny = (j / size) * 3.8 + oy;
+
+          // Asymmetric alpine massif with dramatic diagonal ridge
+          const u = (i / (size - 1)) * 2 - 1;
+          const v = (j / (size - 1)) * 2 - 1;
+          const ridgeBias = Math.max(0, (u * 0.72 + v * 0.35 + 0.42));
+
+          let amp = 1.0, freq = 1.0, sum = 0, weightSum = 0;
+          for (let o = 0; o < 7; o++) {
+            const n = valueNoise(nx * freq, ny * freq);
+            // Ridged multifractal for sharp alpine arêtes
+            const ridge = 1.0 - Math.abs(n * 2.0 - 1.0);
+            sum += (ridge * ridge) * amp;
+            weightSum += amp;
+            amp *= 0.5;
+            freq *= 2.08;
+          }
+
+          const val = 1800 + (sum / weightSum) * (0.35 + ridgeBias * 0.95) * 3800;
+          data[j * size + i] = val;
+          if (val < minV) minV = val;
+          if (val > maxV) maxV = val;
+        }
+      }
+      state.rawSize = size;
+      state.rawDEM = data;
+      state.minElev = Math.round(minV);
+      state.maxElev = Math.round(maxV);
+      state.demSource = 'procedural';
+    }
+
+    // Bilinear sample from any Float32Array buffer of size SxS
+    function sampleBufferBilinear(arr, S, u, v) {
+      const x = Math.max(0, Math.min(S - 1.001, u * (S - 1)));
+      const y = Math.max(0, Math.min(S - 1.001, v * (S - 1)));
+      const x0 = Math.floor(x), y0 = Math.floor(y);
+      const x1 = x0 + 1, y1 = y0 + 1;
+      const tx = x - x0, ty = y - y0;
+      const v00 = arr[y0 * S + x0];
+      const v10 = arr[y0 * S + x1];
+      const v01 = arr[y1 * S + x0];
+      const v11 = arr[y1 * S + x1];
+      return (v00 * (1 - tx) + v10 * tx) * (1 - ty) + (v01 * (1 - tx) + v11 * tx) * ty;
+    }
+
+    // Build processed [0..1] heightmap grid of resolution (N+1)x(N+1)
+    function buildProcessedHeightmap(N) {
+      const dim = N + 1;
+      let grid = new Float32Array(dim * dim);
+      const rad = (state.rotationDeg * Math.PI) / 180;
+      const cosR = Math.cos(rad);
+      const sinR = Math.sin(rad);
+      const S = state.rawSize;
+
+      // Zoom margin (0.66 keeps buffer around center so user can shift X/Y & rotate cleanly!)
+      const cropScale = 0.66;
+      const isCityMode = state.demProvider === 'osm_city' && state.rawBuildings && state.maxBldgHeight > 0;
+
+      if (!isCityMode) {
+        let minV = Infinity, maxV = -Infinity;
+        for (let j = 0; j < dim; j++) {
+          const ny = (j / N) * 2 - 1;
+          for (let i = 0; i < dim; i++) {
+            const nx = (i / N) * 2 - 1;
+            const rx = (nx * cosR - ny * sinR) * cropScale * 0.5 + 0.5 + state.offsetX;
+            const ry = (-(nx * sinR + ny * cosR)) * cropScale * 0.5 + 0.5 + state.offsetY;
+            const h = sampleBufferBilinear(state.rawDEM, S, rx, ry);
+            grid[j * dim + i] = h;
+            if (h < minV) minV = h;
+            if (h > maxV) maxV = h;
+          }
+        }
+        const range = Math.max(1e-5, maxV - minV);
+        for (let k = 0; k < grid.length; k++) {
+          let h = (grid[k] - minV) / range;
+          if (state.invert) h = 1.0 - h;
+          grid[k] = h;
+        }
+      } else {
+        // City 3D composite: Terrain + Real OSM Buildings + Recessed Streets/Water
+        const tGrid = new Float32Array(dim * dim);
+        const bGrid = new Float32Array(dim * dim);
+        const rGrid = new Float32Array(dim * dim);
+        let minT = Infinity, maxT = -Infinity;
+        let maxB = 1.0;
+
+        for (let j = 0; j < dim; j++) {
+          const ny = (j / N) * 2 - 1;
+          for (let i = 0; i < dim; i++) {
+            const nx = (i / N) * 2 - 1;
+            const rx = (nx * cosR - ny * sinR) * cropScale * 0.5 + 0.5 + state.offsetX;
+            const ry = (-(nx * sinR + ny * cosR)) * cropScale * 0.5 + 0.5 + state.offsetY;
+            const k = j * dim + i;
+            const tv = sampleBufferBilinear(state.rawDEM, S, rx, ry);
+            const bv = sampleBufferBilinear(state.rawBuildings, S, rx, ry);
+            const rv = state.rawRoads ? sampleBufferBilinear(state.rawRoads, S, rx, ry) : 0;
+            tGrid[k] = tv;
+            bGrid[k] = bv;
+            rGrid[k] = rv;
+            if (tv < minT) minT = tv;
+            if (tv > maxT) maxT = tv;
+            if (bv > maxB) maxB = bv;
+          }
+        }
+
+        const tRange = Math.max(2.0, maxT - minT);
+        const tWeight = (state.terrainMix / 100) * 0.48;
+        const bWeight = state.buildingScale * 0.68;
+        const rWeight = (state.roadDepth / 100) * 0.20;
+        // Stable reference ceiling so sliders visually grow/shrink buildings immediately!
+        const refCeiling = Math.max(0.55, 0.22 + 0.48 * 0.6 + 1.15 * 0.68);
+
+        for (let k = 0; k < grid.length; k++) {
+          const tNorm = (tGrid[k] - minT) / tRange;
+          const bNorm = bGrid[k] / maxB;
+          const rNorm = rGrid[k];
+          let h = 0.20 + tNorm * tWeight;
+          // Engrave streets & water where there is no building footprint
+          if (bNorm < 0.04) {
+            h -= rNorm * rWeight;
+          }
+          // Extrude real building geometry cleanly above ground
+          h += bNorm * bWeight;
+          h = Math.max(0, Math.min(1.35, h / refCeiling));
+          if (state.invert) h = Math.max(0, 1.0 - h);
+          grid[k] = h;
+        }
+      }
+
+      // Multi-pass separable smoothing (controls mountain sharpness!)
+      const passes = Math.round(state.smooth);
+      if (passes > 0) {
+        let tmp = new Float32Array(dim * dim);
+        for (let p = 0; p < passes; p++) {
+          // Horizontal 5-tap Gaussian [1, 4, 6, 4, 1] / 16
+          for (let j = 0; j < dim; j++) {
+            const row = j * dim;
+            for (let i = 0; i < dim; i++) {
+              const i0 = Math.max(0, i - 2);
+              const i1 = Math.max(0, i - 1);
+              const i3 = Math.min(dim - 1, i + 1);
+              const i4 = Math.min(dim - 1, i + 2);
+              tmp[row + i] = (
+                grid[row + i0] +
+                grid[row + i1] * 4 +
+                grid[row + i] * 6 +
+                grid[row + i3] * 4 +
+                grid[row + i4]
+              ) * 0.0625;
+            }
+          }
+          // Vertical 5-tap Gaussian
+          for (let j = 0; j < dim; j++) {
+            const j0 = Math.max(0, j - 2) * dim;
+            const j1 = Math.max(0, j - 1) * dim;
+            const j2 = j * dim;
+            const j3 = Math.min(dim - 1, j + 1) * dim;
+            const j4 = Math.min(dim - 1, j + 2) * dim;
+            for (let i = 0; i < dim; i++) {
+              grid[j2 + i] = (
+                tmp[j0 + i] +
+                tmp[j1 + i] * 4 +
+                tmp[j2 + i] * 6 +
+                tmp[j3 + i] * 4 +
+                tmp[j4 + i]
+              ) * 0.0625;
+            }
+          }
+        }
+      }
+
+      // Apply sea-level cutoff (creates flat polished silver base!) + Peak Rounding (softens sharp tips!)
+      const cut = state.cutoff / 100;
+      const peakR = state.peakRound / 100; // 0..1
+
+      for (let k = 0; k < grid.length; k++) {
+        let h = grid[k];
+        if (cut > 0) {
+          if (h <= cut) {
+            h = 0;
+          } else {
+            h = (h - cut) / (1 - cut);
+          }
+        }
+        // Soft peak shoulder rounding (compresses needle-sharp summits smoothly without killing detail)
+        if (peakR > 0 && h > 0) {
+          // Smooth rational compression: h / (1 + k * h^2) normalized so max stays ~1
+          const kSoft = peakR * 2.8;
+          const rounded = (h * (1 + kSoft * 0.45)) / (1 + kSoft * h * h);
+          const normMax = (1 + kSoft * 0.45) / (1 + kSoft);
+          h = Math.min(1, rounded / normMax);
+          // Also apply gentle convex shoulder at very top
+          const cap = 1.0 - peakR * 0.35;
+          if (h > cap) {
+            const excess = (h - cap) / (1 - cap);
+            h = cap + (1 - cap) * Math.sin(excess * Math.PI * 0.5) * (1 - peakR * 0.25);
+          }
+        }
+        grid[k] = Math.max(0, Math.min(1.45, h));
+      }
+
+      return grid;
+    }
+
+    // =========================================================================
+    // 4. REAL GLOBAL ELEVATION FETCHING (AWS Terrarium + Open-Meteo Fallback)
+    // =========================================================================
+    function lon2tile(lon, z) {
+      return ((lon + 180) / 360) * Math.pow(2, z);
+    }
+    function lat2tile(lat, z) {
+      const rad = (lat * Math.PI) / 180;
+      return ((1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2) * Math.pow(2, z);
+    }
+
+    function loadTileImage(url) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        const timer = setTimeout(() => reject(new Error('timeout')), 7000);
+        img.onload = () => { clearTimeout(timer); resolve(img); };
+        img.onerror = () => { clearTimeout(timer); reject(new Error('load error')); };
+        img.src = url;
+      });
+    }
+
+    async function fetchTerrariumDEM(lat, lon, captureKm) {
+      // Pick optimal zoom so captureKm * 1.5 fits nicely inside ~2x2 tiles
+      const cosLat = Math.max(0.2, Math.cos((lat * Math.PI) / 180));
+      const worldKm = 40075 * cosLat;
+      const desiredTileKm = captureKm * 0.95;
+      let z = Math.round(Math.log2(worldKm / desiredTileKm));
+      z = Math.max(7, Math.min(14, z));
+
+      const fx = lon2tile(lon, z);
+      const fy = lat2tile(lat, z);
+      const cx = Math.floor(fx);
+      const cy = Math.floor(fy);
+
+      // Load 3x3 tiles centered on (cx, cy) -> 768x768 canvas
+      const tileSpan = 3;
+      const startX = cx - 1;
+      const startY = cy - 1;
+      const jobs = [];
+      for (let dy = 0; dy < tileSpan; dy++) {
+        for (let dx = 0; dx < tileSpan; dx++) {
+          const tx = startX + dx;
+          const ty = startY + dy;
+          const url = `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${tx}/${ty}.png`;
+          jobs.push(loadTileImage(url).then(img => ({ img, dx, dy })));
+        }
+      }
+
+      const tiles = await Promise.all(jobs);
+      const canvas = document.createElement('canvas');
+      canvas.width = 256 * tileSpan;
+      canvas.height = 256 * tileSpan;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      for (const t of tiles) {
+        ctx.drawImage(t.img, t.dx * 256, t.dy * 256);
+      }
+
+      // Center pixel inside 768x768 canvas
+      const centerPxX = (fx - startX) * 256;
+      const centerPxY = (fy - startY) * 256;
+      const kmPerTile = worldKm / Math.pow(2, z);
+      // Grab 1.55x captureKm so shift & rotation never clip out of bounds
+      const halfSpanPx = Math.min(370, Math.max(40, ((captureKm * 1.55) / kmPerTile) * 256 * 0.5));
+
+      const x0 = Math.max(0, Math.floor(centerPxX - halfSpanPx));
+      const y0 = Math.max(0, Math.floor(centerPxY - halfSpanPx));
+      const span = Math.min(canvas.width - x0, canvas.height - y0, Math.floor(halfSpanPx * 2));
+
+      const imgData = ctx.getImageData(x0, y0, span, span).data;
+      // Decode native tile patch to floats first, then bilinear-sample to crisp 512x512 DEM (no pixel steps!)
+      const srcElev = new Float32Array(span * span);
+      for (let p = 0; p < span * span; p++) {
+        const idx = p * 4;
+        srcElev[p] = (imgData[idx] * 256 + imgData[idx + 1] + imgData[idx + 2] / 256) - 32768;
+      }
+
+      const outSize = 512;
+      const dem = new Float32Array(outSize * outSize);
+      let minV = Infinity, maxV = -Infinity;
+
+      for (let j = 0; j < outSize; j++) {
+        const gy = (j / (outSize - 1)) * (span - 1);
+        const y0i = Math.floor(gy), y1i = Math.min(span - 1, y0i + 1), ty = gy - y0i;
+        for (let i = 0; i < outSize; i++) {
+          const gx = (i / (outSize - 1)) * (span - 1);
+          const x0i = Math.floor(gx), x1i = Math.min(span - 1, x0i + 1), tx = gx - x0i;
+          const v00 = srcElev[y0i * span + x0i];
+          const v10 = srcElev[y0i * span + x1i];
+          const v01 = srcElev[y1i * span + x0i];
+          const v11 = srcElev[y1i * span + x1i];
+          const elev = (v00 * (1 - tx) + v10 * tx) * (1 - ty) + (v01 * (1 - tx) + v11 * tx) * ty;
+          dem[j * outSize + i] = elev;
+          if (elev < minV) minV = elev;
+          if (elev > maxV) maxV = elev;
+        }
+      }
+
+      return { dem, size: outSize, minElev: minV, maxElev: maxV, source: 'Terrarium DEM' };
+    }
+
+    async function fetchOpenMeteoDEM(lat, lon, captureKm) {
+      // Fallback: 20x20 real elevation grid (4 requests x 100 pts) via Open-Meteo Elevation API
+      const gridN = 20;
+      const halfLat = (captureKm * 0.78) / 111.32;
+      const halfLon = (captureKm * 0.78) / (111.32 * Math.max(0.2, Math.cos(lat * Math.PI / 180)));
+
+      const lats = [];
+      const lons = [];
+      for (let j = 0; j < gridN; j++) {
+        const curLat = lat + halfLat - (j / (gridN - 1)) * (2 * halfLat);
+        for (let i = 0; i < gridN; i++) {
+          const curLon = lon - halfLon + (i / (gridN - 1)) * (2 * halfLon);
+          lats.push(curLat.toFixed(5));
+          lons.push(curLon.toFixed(5));
+        }
+      }
+
+      const chunks = [];
+      for (let c = 0; c < 4; c++) {
+        const s = c * 100;
+        const e = s + 100;
+        const url = `https://api.open-meteo.com/v1/elevation?latitude=${lats.slice(s, e).join(',')}&longitude=${lons.slice(s, e).join(',')}`;
+        chunks.push(fetch(url).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }));
+      }
+
+      const results = await Promise.all(chunks);
+      const coarse = new Float32Array(gridN * gridN);
+      let idx = 0;
+      for (const res of results) {
+        for (const v of res.elevation) coarse[idx++] = v;
+      }
+
+      // Smooth bilinear upsample to 384x384
+      const outSize = 384;
+      const dem = new Float32Array(outSize * outSize);
+      let minV = Infinity, maxV = -Infinity;
+      for (let j = 0; j < outSize; j++) {
+        const gy = (j / (outSize - 1)) * (gridN - 1);
+        const y0 = Math.floor(gy), y1 = Math.min(gridN - 1, y0 + 1), ty = gy - y0;
+        for (let i = 0; i < outSize; i++) {
+          const gx = (i / (outSize - 1)) * (gridN - 1);
+          const x0 = Math.floor(gx), x1 = Math.min(gridN - 1, x0 + 1), tx = gx - x0;
+          const v00 = coarse[y0 * gridN + x0];
+          const v10 = coarse[y0 * gridN + x1];
+          const v01 = coarse[y1 * gridN + x0];
+          const v11 = coarse[y1 * gridN + x1];
+          const val = (v00 * (1 - tx) + v10 * tx) * (1 - ty) + (v01 * (1 - tx) + v11 * tx) * ty;
+          dem[j * outSize + i] = val;
+          if (val < minV) minV = val;
+          if (val > maxV) maxV = val;
+        }
+      }
+      return { dem, size: outSize, minElev: minV, maxElev: maxV, source: 'Open-Meteo DEM' };
+    }
+
+    // =========================================================================
+    // 4B. 3-TIER KEYLESS 3D CITY ENGINE:
+    //     1) OpenFreeMap MVT Tiles -> 2) Official OSM API v0.6 -> 3) Parallel Overpass
+    // =========================================================================
+    const OPENFREEMAP_TILEJSON = 'https://tiles.openfreemap.org/planet';
+    const CORS_OVERPASS_ENDPOINTS = [
+      'https://overpass-api.de/api/interpreter',
+      'https://lz4.overpass-api.de/api/interpreter',
+      'https://z.overpass-api.de/api/interpreter',
+      'https://overpass.private.coffee/api/interpreter',
+      'https://overpass.openstreetmap.fr/api/interpreter'
+    ];
+
+    let cachedOfmInfo = null; // { template, maxzoom }
+    const mvtTileCache = new Map();
+    const utf8Decoder = new TextDecoder('utf-8');
+
+    async function maybeGunzip(uint8) {
+      if (uint8.length >= 2 && uint8[0] === 0x1f && uint8[1] === 0x8b && typeof DecompressionStream !== 'undefined') {
+        const ds = new DecompressionStream('gzip');
+        const stream = new Blob([uint8]).stream().pipeThrough(ds);
+        const ab = await new Response(stream).arrayBuffer();
+        return new Uint8Array(ab);
+      }
+      return uint8;
+    }
+
+    // Zero-dependency Mapbox Vector Tile (MVT v2 / Protobuf) decoder
+    function decodeMvtTile(buf, wantedLayers) {
+      const len = buf.length;
+      const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+      let pos = 0;
+
+      function readVarint() {
+        let res = 0;
+        let mult = 1;
+        while (pos < len) {
+          const b = buf[pos++];
+          res += (b & 0x7f) * mult;
+          if ((b & 0x80) === 0) return res;
+          mult *= 128;
+        }
+        return res;
+      }
+
+      function skipField(wire) {
+        if (wire === 0) {
+          readVarint();
+        } else if (wire === 1) {
+          pos += 8;
+        } else if (wire === 2) {
+          pos += readVarint();
+        } else if (wire === 5) {
+          pos += 4;
+        } else {
+          pos = len;
+        }
+      }
+
+      function readString(byteLen) {
+        const s = utf8Decoder.decode(buf.subarray(pos, pos + byteLen));
+        pos += byteLen;
+        return s;
+      }
+
+      function parseValue(vEnd) {
+        let val = null;
+        while (pos < vEnd) {
+          const tag = readVarint();
+          const field = Math.floor(tag / 8);
+          const wire = tag & 7;
+          if (field === 1 && wire === 2) {
+            val = readString(readVarint());
+          } else if (field === 2 && wire === 5) {
+            val = dv.getFloat32(pos, true);
+            pos += 4;
+          } else if (field === 3 && wire === 1) {
+            val = dv.getFloat64(pos, true);
+            pos += 8;
+          } else if ((field === 4 || field === 5) && wire === 0) {
+            val = readVarint();
+          } else if (field === 6 && wire === 0) {
+            const u = readVarint();
+            val = (u >>> 1) ^ -(u & 1);
+          } else if (field === 7 && wire === 0) {
+            val = readVarint() !== 0;
+          } else {
+            skipField(wire);
+          }
+        }
+        return val;
+      }
+
+      function parseFeature(fEnd) {
+        let type = 0;
+        const tags = [];
+        const geom = [];
+        while (pos < fEnd) {
+          const tag = readVarint();
+          const field = Math.floor(tag / 8);
+          const wire = tag & 7;
+          if (field === 2 && wire === 2) {
+            const subEnd = pos + readVarint();
+            while (pos < subEnd) tags.push(readVarint());
+          } else if (field === 2 && wire === 0) {
+            tags.push(readVarint());
+          } else if (field === 3 && wire === 0) {
+            type = readVarint();
+          } else if (field === 4 && wire === 2) {
+            const subEnd = pos + readVarint();
+            while (pos < subEnd) geom.push(readVarint());
+          } else if (field === 4 && wire === 0) {
+            geom.push(readVarint());
+          } else {
+            skipField(wire);
+          }
+        }
+        return { type, tags, geom };
+      }
+
+      function decodeGeom(geom) {
+        const rings = [];
+        let ring = null;
+        let x = 0;
+        let y = 0;
+        let i = 0;
+        const n = geom.length;
+        while (i < n) {
+          const c = geom[i++];
+          const cid = c & 7;
+          const cnt = c >>> 3;
+          if (cid === 1) {
+            for (let k = 0; k < cnt && i + 1 < n; k++) {
+              const dx = geom[i++];
+              const dy = geom[i++];
+              x += (dx >>> 1) ^ -(dx & 1);
+              y += (dy >>> 1) ^ -(dy & 1);
+              if (ring && ring.length > 0) rings.push(ring);
+              ring = [x, y];
+            }
+          } else if (cid === 2) {
+            for (let k = 0; k < cnt && i + 1 < n; k++) {
+              const dx = geom[i++];
+              const dy = geom[i++];
+              x += (dx >>> 1) ^ -(dx & 1);
+              y += (dy >>> 1) ^ -(dy & 1);
+              if (ring) ring.push(x, y);
+            }
+          } else if (cid === 7) {
+            if (ring && ring.length > 0) {
+              rings.push(ring);
+              ring = null;
+            }
+          }
+        }
+        if (ring && ring.length > 0) rings.push(ring);
+        return rings;
+      }
+
+      const layers = {};
+      while (pos < len) {
+        const tag = readVarint();
+        const field = Math.floor(tag / 8);
+        const wire = tag & 7;
+        if (field === 3 && wire === 2) {
+          const lLen = readVarint();
+          const lEnd = pos + lLen;
+          let name = '';
+          let extent = 4096;
+          const keys = [];
+          const vals = [];
+          const rawFeats = [];
+
+          while (pos < lEnd) {
+            const ltag = readVarint();
+            const lf = Math.floor(ltag / 8);
+            const lw = ltag & 7;
+            if (lf === 1 && lw === 2) {
+              name = readString(readVarint());
+            } else if (lf === 2 && lw === 2) {
+              const fl = readVarint();
+              if (!wantedLayers || !name || wantedLayers.has(name)) {
+                rawFeats.push(parseFeature(pos + fl));
+              } else {
+                pos += fl;
+              }
+            } else if (lf === 3 && lw === 2) {
+              keys.push(readString(readVarint()));
+            } else if (lf === 4 && lw === 2) {
+              const vl = readVarint();
+              vals.push(parseValue(pos + vl));
+            } else if (lf === 5 && lw === 0) {
+              extent = readVarint() || 4096;
+            } else {
+              skipField(lw);
+            }
+          }
+
+          if (!wantedLayers || wantedLayers.has(name)) {
+            const features = [];
+            for (const ft of rawFeats) {
+              const props = {};
+              for (let ti = 0; ti + 1 < ft.tags.length; ti += 2) {
+                props[keys[ft.tags[ti]]] = vals[ft.tags[ti + 1]];
+              }
+              features.push({ type: ft.type, props, rings: decodeGeom(ft.geom) });
+            }
+            layers[name] = { extent, features };
+          }
+        } else {
+          skipField(wire);
+        }
+      }
+      return layers;
+    }
+
+    async function getOpenFreeMapInfo(signal) {
+      if (cachedOfmInfo) return cachedOfmInfo;
+      const resp = await fetch(OPENFREEMAP_TILEJSON, { signal });
+      if (!resp.ok) throw new Error('OpenFreeMap TileJSON HTTP ' + resp.status);
+      const json = await resp.json();
+      if (!json || !Array.isArray(json.tiles) || !json.tiles[0]) {
+        throw new Error('OpenFreeMap TileJSON invalid');
+      }
+      cachedOfmInfo = {
+        template: json.tiles[0],
+        maxzoom: Math.min(14, Math.max(12, parseInt(json.maxzoom || 14, 10)))
+      };
+      return cachedOfmInfo;
+    }
+
+    async function fetchAndDecodeMvtTile(template, z, tx, ty, signal) {
+      const key = `${template}|${z}/${tx}/${ty}`;
+      if (mvtTileCache.has(key)) return mvtTileCache.get(key);
+
+      const url = template.replace('{z}', String(z)).replace('{x}', String(tx)).replace('{y}', String(ty));
+      const resp = await fetch(url, { signal });
+      if (resp.status === 204) {
+        return { _empty204: true };
+      }
+      if (!resp.ok) {
+        // Never swallow 404 as empty — it indicates bad tile template or server error!
+        throw new Error('MVT HTTP ' + resp.status);
+      }
+      const ab = await resp.arrayBuffer();
+      if (!ab || ab.byteLength === 0) {
+        return { _empty204: true };
+      }
+      const raw = await maybeGunzip(new Uint8Array(ab));
+      const wanted = new Set(['building', 'buildings', 'transportation', 'roads', 'water', 'waterway']);
+      const decoded = decodeMvtTile(raw, wanted);
+
+      if (mvtTileCache.size > 48) {
+        const firstKey = mvtTileCache.keys().next().value;
+        mvtTileCache.delete(firstKey);
+      }
+      mvtTileCache.set(key, decoded);
+      return decoded;
+    }
+
+    function parseOsmBuildingHeight(tags) {
+      if (!tags) return 11;
+      if (typeof tags.render_height === 'number' && tags.render_height > 0) {
+        return Math.min(450, Math.max(3, tags.render_height));
+      }
+      if (tags.height) {
+        const raw = String(tags.height).replace(',', '.').trim();
+        const m = raw.match(/(\d+(?:\.\d+)?)/);
+        if (m) {
+          let val = parseFloat(m[1]);
+          if (/ft|'|feet/i.test(raw)) val *= 0.3048;
+          if (val >= 2 && val <= 450) return val;
+        }
+      }
+      if (tags['building:levels']) {
+        const lv = parseFloat(String(tags['building:levels']).replace(',', '.'));
+        if (!Number.isNaN(lv) && lv > 0) {
+          const roofLv = parseFloat(String(tags['roof:levels'] || '0').replace(',', '.')) || 0;
+          return Math.min(350, Math.max(3.2, lv * 3.2 + roofLv * 2.4 + 1.2));
+        }
+      }
+      const b = String(tags.building || tags.kind || '').toLowerCase();
+      if (['apartments', 'residential', 'office', 'commercial', 'hotel', 'hospital', 'university'].includes(b)) return 19;
+      if (['tower', 'cathedral', 'church', 'skyscraper'].includes(b)) return 32;
+      if (['industrial', 'warehouse', 'retail', 'supermarket', 'school', 'public', 'civic'].includes(b)) return 11;
+      if (['house', 'detached', 'semidetached_house', 'garage', 'garages', 'shed', 'kiosk', 'cabin'].includes(b)) return 5.5;
+      return 12;
+    }
+
+    function resampleFloatGrid(src, srcS, dstS) {
+      if (srcS === dstS) return src;
+      const out = new Float32Array(dstS * dstS);
+      for (let j = 0; j < dstS; j++) {
+        const v = j / (dstS - 1);
+        for (let i = 0; i < dstS; i++) {
+          const u = i / (dstS - 1);
+          out[j * dstS + i] = sampleBufferBilinear(src, srcS, u, v);
+        }
+      }
+      return out;
+    }
+
+    function withTimeout(promise, ms) {
+      return Promise.race([
+        promise,
+        new Promise((_, reject) => setTimeout(() => reject(new Error('timeout ' + ms + 'ms')), ms))
+      ]);
+    }
+
+    // Shared rasterizer for lat/lon vector buildings + roads + water (used by OSM v0.6 & Overpass)
+    function rasterizeLatLonCity(buildings, roads, waters, bounds, terrainRes, sourceLabel) {
+      const { south, north, west, east, effectiveKm } = bounds;
+      const outSize = 768;
+      const terrainGrid = resampleFloatGrid(terrainRes.dem, terrainRes.size, outSize);
+      const lonToX = (lo) => ((lo - west) / (east - west)) * outSize;
+      const latToY = (la) => ((north - la) / (north - south)) * outSize;
+
+      buildings.sort((a, b) => a.height - b.height);
+      let maxBldgH = 0;
+      for (const b of buildings) {
+        if (b.height > maxBldgH) maxBldgH = b.height;
+      }
+
+      const bCanvas = document.createElement('canvas');
+      bCanvas.width = outSize;
+      bCanvas.height = outSize;
+      const bCtx = bCanvas.getContext('2d', { willReadFrequently: true });
+      bCtx.fillStyle = '#000000';
+      bCtx.fillRect(0, 0, outSize, outSize);
+
+      if (maxBldgH > 0) {
+        for (const b of buildings) {
+          const gray = Math.max(14, Math.min(255, Math.round((b.height / maxBldgH) * 255)));
+          bCtx.fillStyle = `rgb(${gray},${gray},${gray})`;
+          bCtx.beginPath();
+          for (const ring of b.rings) {
+            for (let i = 0; i < ring.length; i++) {
+              const px = lonToX(ring[i][0]);
+              const py = latToY(ring[i][1]);
+              if (i === 0) bCtx.moveTo(px, py); else bCtx.lineTo(px, py);
+            }
+            bCtx.closePath();
+          }
+          bCtx.fill('evenodd');
+        }
+      }
+
+      const rCanvas = document.createElement('canvas');
+      rCanvas.width = outSize;
+      rCanvas.height = outSize;
+      const rCtx = rCanvas.getContext('2d', { willReadFrequently: true });
+      rCtx.fillStyle = '#000000';
+      rCtx.fillRect(0, 0, outSize, outSize);
+      rCtx.lineCap = 'round';
+      rCtx.lineJoin = 'round';
+
+      rCtx.fillStyle = 'rgb(255,255,255)';
+      for (const poly of waters) {
+        rCtx.beginPath();
+        for (let i = 0; i < poly.length; i++) {
+          const px = lonToX(poly[i][0]);
+          const py = latToY(poly[i][1]);
+          if (i === 0) rCtx.moveTo(px, py); else rCtx.lineTo(px, py);
+        }
+        rCtx.closePath();
+        rCtx.fill('evenodd');
+      }
+
+      const widthScale = Math.max(0.65, Math.min(2.2, 0.7 / effectiveKm)) * (outSize / 384);
+      for (const rd of roads) {
+        let lw = 1.6;
+        let shade = 155;
+        if (rd.waterway) {
+          lw = 4.2; shade = 240;
+        } else if (['motorway', 'trunk', 'primary'].includes(rd.highway)) {
+          lw = 4.0; shade = 225;
+        } else if (['secondary', 'tertiary'].includes(rd.highway)) {
+          lw = 2.9; shade = 195;
+        } else if (['residential', 'unclassified', 'living_street'].includes(rd.highway)) {
+          lw = 2.0; shade = 165;
+        } else {
+          lw = 1.3; shade = 125;
+        }
+        rCtx.strokeStyle = `rgb(${shade},${shade},${shade})`;
+        rCtx.lineWidth = lw * widthScale;
+        rCtx.beginPath();
+        for (let i = 0; i < rd.pts.length; i++) {
+          const px = lonToX(rd.pts[i][0]);
+          const py = latToY(rd.pts[i][1]);
+          if (i === 0) rCtx.moveTo(px, py); else rCtx.lineTo(px, py);
+        }
+        rCtx.stroke();
+      }
+
+      const bPixels = bCtx.getImageData(0, 0, outSize, outSize).data;
+      const rPixels = rCtx.getImageData(0, 0, outSize, outSize).data;
+      const bldgGrid = new Float32Array(outSize * outSize);
+      const roadGrid = new Float32Array(outSize * outSize);
+
+      for (let k = 0; k < outSize * outSize; k++) {
+        bldgGrid[k] = (bPixels[k * 4] / 255) * maxBldgH;
+        roadGrid[k] = rPixels[k * 4] / 255;
+      }
+
+      return {
+        dem: terrainGrid,
+        buildings: bldgGrid,
+        roads: roadGrid,
+        buildingCount: buildings.length,
+        maxBldgHeight: maxBldgH,
+        size: outSize,
+        minElev: terrainRes.minElev,
+        maxElev: terrainRes.maxElev + maxBldgH,
+        source: buildings.length > 0 ? `${sourceLabel} (${buildings.length} зд.)` : `${sourceLabel} · рельеф`
+      };
+    }
+
+    // TIER 1: OpenFreeMap MVT Vector Tiles
+    async function fetchOpenFreeMapCity(lat, lon, captureKm, terrainPromise, signal) {
+      const effectiveKm = Math.min(2.6, Math.max(0.25, captureKm));
+      const info = await getOpenFreeMapInfo(signal);
+      const z = info.maxzoom;
+      const cosLat = Math.max(0.2, Math.cos((lat * Math.PI) / 180));
+      const tileKm = (40075 * cosLat) / Math.pow(2, z);
+
+      const fx = lon2tile(lon, z);
+      const fy = lat2tile(lat, z);
+      const halfTiles = Math.max(0.14, (effectiveKm * 1.55 * 0.5) / tileKm);
+
+      const minFx = fx - halfTiles;
+      const maxFx = fx + halfTiles;
+      const minFy = fy - halfTiles;
+      const maxFy = fy + halfTiles;
+
+      const txMin = Math.floor(minFx);
+      const txMax = Math.floor(maxFx);
+      const tyMin = Math.floor(minFy);
+      const tyMax = Math.floor(maxFy);
+
+      const tileCoords = [];
+      for (let ty = tyMin; ty <= tyMax; ty++) {
+        for (let tx = txMin; tx <= txMax; tx++) {
+          if (tileCoords.length < 9) tileCoords.push([tx, ty]);
+        }
+      }
+
+      const tileJobs = tileCoords.map(([tx, ty]) =>
+        fetchAndDecodeMvtTile(info.template, z, tx, ty, signal).then(layers => ({ tx, ty, layers }))
+      );
+
+      const [terrainRes, settledTiles] = await Promise.all([terrainPromise, Promise.allSettled(tileJobs)]);
+      const okTiles = settledTiles.filter(r => r.status === 'fulfilled').map(r => r.value);
+      const nonEmptyTiles = okTiles.filter(t => t.layers && !t.layers._empty204 && Object.keys(t.layers).length > 0);
+      if (okTiles.length === 0 || nonEmptyTiles.length === 0) {
+        cachedOfmInfo = null; // refresh TileJSON on next attempt
+        throw new Error('OpenFreeMap returned no valid vector tiles');
+      }
+
+      const outSize = 768;
+      const terrainGrid = resampleFloatGrid(terrainRes.dem, terrainRes.size, outSize);
+      const spanF = maxFx - minFx;
+
+      const buildings = [];
+      const roads = [];
+      const waters = [];
+      let maxBldgH = 0;
+
+      for (const t of nonEmptyTiles) {
+        const bLayer = t.layers.building || t.layers.buildings;
+        if (bLayer) {
+          const ext = bLayer.extent || 4096;
+          for (const ft of bLayer.features) {
+            if (ft.type !== 3 || ft.rings.length === 0) continue;
+            const h = parseOsmBuildingHeight(ft.props);
+            if (h > maxBldgH) maxBldgH = h;
+            buildings.push({ tx: t.tx, ty: t.ty, ext, rings: ft.rings, height: h });
+          }
+        }
+
+        const wLayer = t.layers.water;
+        if (wLayer) {
+          const ext = wLayer.extent || 4096;
+          for (const ft of wLayer.features) {
+            if (ft.type === 3 && ft.rings.length > 0) {
+              waters.push({ tx: t.tx, ty: t.ty, ext, rings: ft.rings });
+            }
+          }
+        }
+
+        const wwLayer = t.layers.waterway;
+        if (wwLayer) {
+          const ext = wwLayer.extent || 4096;
+          for (const ft of wwLayer.features) {
+            if (ft.type === 2 && ft.rings.length > 0) {
+              roads.push({ tx: t.tx, ty: t.ty, ext, rings: ft.rings, cls: 'waterway' });
+            }
+          }
+        }
+
+        const rLayer = t.layers.transportation || t.layers.roads;
+        if (rLayer) {
+          const ext = rLayer.extent || 4096;
+          for (const ft of rLayer.features) {
+            if (ft.type === 2 && ft.rings.length > 0) {
+              roads.push({ tx: t.tx, ty: t.ty, ext, rings: ft.rings, cls: String(ft.props.class || 'minor') });
+            }
+          }
+        }
+      }
+
+      buildings.sort((a, b) => a.height - b.height);
+
+      const bCanvas = document.createElement('canvas');
+      bCanvas.width = outSize;
+      bCanvas.height = outSize;
+      const bCtx = bCanvas.getContext('2d', { willReadFrequently: true });
+      bCtx.fillStyle = '#000000';
+      bCtx.fillRect(0, 0, outSize, outSize);
+
+      if (maxBldgH > 0) {
+        for (const b of buildings) {
+          const gray = Math.max(14, Math.min(255, Math.round((b.height / maxBldgH) * 255)));
+          bCtx.fillStyle = `rgb(${gray},${gray},${gray})`;
+          bCtx.beginPath();
+          for (const ring of b.rings) {
+            for (let i = 0; i < ring.length; i += 2) {
+              const px = ((b.tx + ring[i] / b.ext - minFx) / spanF) * outSize;
+              const py = ((b.ty + ring[i + 1] / b.ext - minFy) / spanF) * outSize;
+              if (i === 0) bCtx.moveTo(px, py); else bCtx.lineTo(px, py);
+            }
+            bCtx.closePath();
+          }
+          bCtx.fill('evenodd');
+        }
+      }
+
+      const rCanvas = document.createElement('canvas');
+      rCanvas.width = outSize;
+      rCanvas.height = outSize;
+      const rCtx = rCanvas.getContext('2d', { willReadFrequently: true });
+      rCtx.fillStyle = '#000000';
+      rCtx.fillRect(0, 0, outSize, outSize);
+      rCtx.lineCap = 'round';
+      rCtx.lineJoin = 'round';
+
+      rCtx.fillStyle = 'rgb(255,255,255)';
+      for (const w of waters) {
+        rCtx.beginPath();
+        for (const ring of w.rings) {
+          for (let i = 0; i < ring.length; i += 2) {
+            const px = ((w.tx + ring[i] / w.ext - minFx) / spanF) * outSize;
+            const py = ((w.ty + ring[i + 1] / w.ext - minFy) / spanF) * outSize;
+            if (i === 0) rCtx.moveTo(px, py); else rCtx.lineTo(px, py);
+          }
+          rCtx.closePath();
+        }
+        rCtx.fill('evenodd');
+      }
+
+      const widthScale = Math.max(0.65, Math.min(2.2, 0.7 / effectiveKm)) * (outSize / 384);
+      for (const rd of roads) {
+        let lw = 1.5;
+        let shade = 150;
+        if (rd.cls === 'waterway') {
+          lw = 4.2; shade = 240;
+        } else if (['motorway', 'trunk', 'primary'].includes(rd.cls)) {
+          lw = 4.0; shade = 225;
+        } else if (['secondary', 'tertiary'].includes(rd.cls)) {
+          lw = 2.9; shade = 195;
+        } else if (['minor', 'residential', 'street'].includes(rd.cls)) {
+          lw = 2.0; shade = 165;
+        } else if (['service', 'track', 'path'].includes(rd.cls)) {
+          lw = 1.2; shade = 120;
+        } else {
+          continue;
+        }
+        rCtx.strokeStyle = `rgb(${shade},${shade},${shade})`;
+        rCtx.lineWidth = lw * widthScale;
+        rCtx.beginPath();
+        for (const ring of rd.rings) {
+          for (let i = 0; i < ring.length; i += 2) {
+            const px = ((rd.tx + ring[i] / rd.ext - minFx) / spanF) * outSize;
+            const py = ((rd.ty + ring[i + 1] / rd.ext - minFy) / spanF) * outSize;
+            if (i === 0) rCtx.moveTo(px, py); else rCtx.lineTo(px, py);
+          }
+        }
+        rCtx.stroke();
+      }
+
+      const bPixels = bCtx.getImageData(0, 0, outSize, outSize).data;
+      const rPixels = rCtx.getImageData(0, 0, outSize, outSize).data;
+      const bldgGrid = new Float32Array(outSize * outSize);
+      const roadGrid = new Float32Array(outSize * outSize);
+      for (let k = 0; k < outSize * outSize; k++) {
+        bldgGrid[k] = (bPixels[k * 4] / 255) * maxBldgH;
+        roadGrid[k] = rPixels[k * 4] / 255;
+      }
+
+      return {
+        dem: terrainGrid,
+        buildings: bldgGrid,
+        roads: roadGrid,
+        buildingCount: buildings.length,
+        maxBldgHeight: maxBldgH,
+        size: outSize,
+        minElev: terrainRes.minElev,
+        maxElev: terrainRes.maxElev + maxBldgH,
+        source: buildings.length > 0 ? `OpenFreeMap (${buildings.length} зд.)` : 'OpenFreeMap · рельеф'
+      };
+    }
+
+    // TIER 2: Official OpenStreetMap v0.6 REST API (/api/0.6/map.json?bbox=...)
+    async function fetchOsmApiV06City(lat, lon, captureKm, terrainPromise, signal) {
+      async function fetchBox(effKm) {
+        const spanKm = effKm * 1.45;
+        const halfLat = (spanKm * 0.5) / 111.32;
+        const halfLon = (spanKm * 0.5) / (111.32 * Math.max(0.2, Math.cos((lat * Math.PI) / 180)));
+        const south = lat - halfLat;
+        const north = lat + halfLat;
+        const west = lon - halfLon;
+        const east = lon + halfLon;
+        const url = `https://api.openstreetmap.org/api/0.6/map.json?bbox=${west.toFixed(6)},${south.toFixed(6)},${east.toFixed(6)},${north.toFixed(6)}`;
+        const resp = await fetch(url, { signal });
+        return { resp, bounds: { south, north, west, east, effectiveKm: effKm } };
+      }
+
+      let effKm = Math.min(0.85, Math.max(0.25, captureKm));
+      let attempt = await fetchBox(effKm);
+      // If a super-dense downtown block exceeded OSM's 50k node cap (HTTP 400), auto-retry with tighter 420m bbox!
+      if (attempt.resp.status === 400 && effKm > 0.42) {
+        effKm = 0.42;
+        attempt = await fetchBox(effKm);
+      }
+      if (!attempt.resp.ok) throw new Error('OSM API v0.6 HTTP ' + attempt.resp.status);
+
+      const [terrainRes, json] = await Promise.all([terrainPromise, attempt.resp.json()]);
+      if (!json || !Array.isArray(json.elements)) throw new Error('OSM API v0.6 bad JSON');
+
+      const nodeMap = new Map();
+      const wayMap = new Map();
+      const relations = [];
+
+      for (const el of json.elements) {
+        if (el.type === 'node') {
+          nodeMap.set(el.id, [el.lon, el.lat]);
+        } else if (el.type === 'way') {
+          wayMap.set(el.id, el);
+        } else if (el.type === 'relation') {
+          relations.push(el);
+        }
+      }
+
+      const resolveWayPts = (way) => {
+        const pts = [];
+        if (!way || !Array.isArray(way.nodes)) return pts;
+        for (const nid of way.nodes) {
+          const p = nodeMap.get(nid);
+          if (p) pts.push(p);
+        }
+        return pts;
+      };
+
+      const buildings = [];
+      const roads = [];
+      const waters = [];
+      const consumedWayIds = new Set();
+
+      // Multipolygon building relations (courtyards!)
+      for (const rel of relations) {
+        const tags = rel.tags || {};
+        if (!(tags.building || tags['building:part'])) continue;
+        const rings = [];
+        for (const m of (rel.members || [])) {
+          if (m.type === 'way') {
+            const w = wayMap.get(m.ref);
+            const pts = resolveWayPts(w);
+            if (pts.length >= 3) {
+              rings.push(pts);
+              if (m.role === 'outer' && (!w.tags || !w.tags.building)) consumedWayIds.add(w.id);
+            }
+          }
+        }
+        if (rings.length > 0) {
+          buildings.push({ rings, height: parseOsmBuildingHeight(tags) });
+        }
+      }
+
+      for (const [wid, w] of wayMap.entries()) {
+        if (consumedWayIds.has(wid)) continue;
+        const tags = w.tags || {};
+        if (tags.building || tags['building:part']) {
+          const pts = resolveWayPts(w);
+          if (pts.length >= 3) {
+            buildings.push({ rings: [pts], height: parseOsmBuildingHeight(tags) });
+          }
+        } else if (tags.natural === 'water') {
+          const pts = resolveWayPts(w);
+          if (pts.length >= 3) waters.push(pts);
+        } else if (tags.highway || tags.waterway) {
+          const pts = resolveWayPts(w);
+          if (pts.length >= 2) {
+            roads.push({ pts, highway: tags.highway || '', waterway: tags.waterway || '' });
+          }
+        }
+      }
+
+      return rasterizeLatLonCity(buildings, roads, waters, attempt.bounds, terrainRes, 'OSM API');
+    }
+
+    // TIER 3: Parallel Overpass API GET Race
+    async function queryOverpassParallel(ql, parentSignal) {
+      const encoded = encodeURIComponent(ql);
+      const raceAttempts = CORS_OVERPASS_ENDPOINTS.map(async (endpoint) => {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 9000);
+        const onParentAbort = () => ctrl.abort();
+        if (parentSignal) parentSignal.addEventListener('abort', onParentAbort, { once: true });
+        try {
+          const resp = await fetch(`${endpoint}?data=${encoded}`, { signal: ctrl.signal });
+          clearTimeout(timer);
+          if (!resp.ok) throw new Error('HTTP ' + resp.status);
+          const json = await resp.json();
+          if (json && Array.isArray(json.elements)) return json;
+          throw new Error('Bad JSON');
+        } catch (err) {
+          clearTimeout(timer);
+          throw err;
+        } finally {
+          if (parentSignal) parentSignal.removeEventListener('abort', onParentAbort);
+        }
+      });
+      return Promise.any(raceAttempts);
+    }
+
+    async function fetchOverpassCityFallback(lat, lon, captureKm, terrainPromise, signal) {
+      const effectiveKm = Math.min(1.5, Math.max(0.25, captureKm));
+      const spanKm = effectiveKm * 1.45;
+      const halfLat = (spanKm * 0.5) / 111.32;
+      const halfLon = (spanKm * 0.5) / (111.32 * Math.max(0.2, Math.cos((lat * Math.PI) / 180)));
+
+      const south = lat - halfLat;
+      const north = lat + halfLat;
+      const west = lon - halfLon;
+      const east = lon + halfLon;
+      const bbox = `${south.toFixed(6)},${west.toFixed(6)},${north.toFixed(6)},${east.toFixed(6)}`;
+
+      const ql = `[out:json][timeout:9];(way["building"](${bbox});way["building:part"](${bbox});way["highway"~"^(motorway|trunk|primary|secondary|tertiary|residential|unclassified)$"](${bbox});way["natural"="water"](${bbox}););out geom;`;
+
+      const [terrainRes, osmJson] = await Promise.all([terrainPromise, queryOverpassParallel(ql, signal)]);
+
+      const buildings = [];
+      const roads = [];
+      const waters = [];
+
+      for (const el of osmJson.elements) {
+        const tags = el.tags || {};
+        if (el.type === 'way' && Array.isArray(el.geometry) && el.geometry.length >= 2) {
+          const pts = el.geometry.map(g => [g.lon, g.lat]);
+          if ((tags.building || tags['building:part']) && pts.length >= 3) {
+            buildings.push({ rings: [pts], height: parseOsmBuildingHeight(tags) });
+          } else if (tags.natural === 'water' && pts.length >= 3) {
+            waters.push(pts);
+          } else if (tags.highway) {
+            roads.push({ pts, highway: tags.highway, waterway: '' });
+          }
+        }
+      }
+
+      return rasterizeLatLonCity(buildings, roads, waters, { south, north, west, east, effectiveKm }, terrainRes, 'Overpass');
+    }
+
+    let demFetchToken = 0;
+    let activeFetchController = null;
+
+    async function loadRealElevation(lat, lon, captureKm, labelName) {
+      const token = ++demFetchToken;
+      if (activeFetchController) {
+        try { activeFetchController.abort(); } catch (e) {}
+      }
+      activeFetchController = new AbortController();
+      const signal = activeFetchController.signal;
+
+      const isCity = state.demProvider === 'osm_city';
+      setDemStatus('loading', isCity ? 'Загрузка 3D-квартала...' : 'Загрузка рельефа...');
+      try {
+        if (isCity) {
+          const effectiveKm = Math.min(2.4, Math.max(0.25, captureKm));
+          const terrainPromise = withTimeout(
+            fetchTerrariumDEM(lat, lon, effectiveKm).catch(() => fetchOpenMeteoDEM(lat, lon, effectiveKm)),
+            4000
+          ).catch(() => ({ dem: new Float32Array(320 * 320), size: 320, minElev: 0, maxElev: 0, source: 'Flat' }));
+
+          let res = null;
+          const errors = [];
+
+          // Tier 1: OpenFreeMap MVT (fastest CDN)
+          try {
+            const ofmRes = await withTimeout(fetchOpenFreeMapCity(lat, lon, captureKm, terrainPromise, signal), 5500);
+            res = ofmRes;
+          } catch (e1) {
+            errors.push('OFM: ' + (e1?.message || e1));
+          }
+
+          if (token !== demFetchToken) return;
+
+          // Tier 2: Official OSM API v0.6 (if OFM failed OR returned 0 buildings, verify with OSM!)
+          if (!res || res.buildingCount === 0) {
+            setDemStatus('loading', 'Запрос OSM API v0.6...');
+            try {
+              const osmRes = await withTimeout(fetchOsmApiV06City(lat, lon, captureKm, terrainPromise, signal), 6500);
+              if (!res || osmRes.buildingCount > res.buildingCount) {
+                res = osmRes;
+              }
+            } catch (e2) {
+              errors.push('OSM: ' + (e2?.message || e2));
+            }
+          }
+
+          if (token !== demFetchToken) return;
+
+          // Tier 3: Parallel Overpass Race (only if both OFM and OSM API failed or had 0 buildings)
+          if (!res || res.buildingCount === 0) {
+            setDemStatus('loading', 'Запрос Overpass...');
+            try {
+              const ovpRes = await withTimeout(fetchOverpassCityFallback(lat, lon, captureKm, terrainPromise, signal), 9500);
+              if (!res || ovpRes.buildingCount > res.buildingCount) {
+                res = ovpRes;
+              }
+            } catch (e3) {
+              errors.push('Overpass: ' + (e3?.message || e3));
+            }
+          }
+
+          if (token !== demFetchToken) return;
+
+          if (!res) {
+            console.warn('City 3D providers failed:', errors);
+            throw new Error(errors.join(' | '));
+          }
+
+          state.rawSize = res.size;
+          state.rawDEM = res.dem;
+          state.rawBuildings = res.buildings;
+          state.rawRoads = res.roads;
+          state.buildingCount = res.buildingCount;
+          state.maxBldgHeight = res.maxBldgHeight;
+          state.minElev = Math.round(res.minElev);
+          state.maxElev = Math.round(res.maxElev);
+          state.demSource = res.source;
+          if (labelName) state.locationName = labelName;
+
+          const badge = document.getElementById('city-count-badge');
+          if (badge) badge.textContent = res.buildingCount > 0 ? `${res.buildingCount} зд.` : 'нет зданий';
+          if (res.buildingCount === 0) {
+            showToast('В этом квадрате нет зданий — наведите рамку на застройку');
+          }
+          updateElevationReadouts();
+          setDemStatus('live', `${state.locationName} · ${res.source}`);
+          rebuildJewelryMesh();
+          return;
+        }
+
+        // Standard terrain DEM modes
+        state.rawBuildings = null;
+        state.rawRoads = null;
+        state.buildingCount = 0;
+        state.maxBldgHeight = 0;
+
+        const primary = state.demProvider === 'openmeteo' ? fetchOpenMeteoDEM : fetchTerrariumDEM;
+        const secondary = state.demProvider === 'openmeteo' ? fetchTerrariumDEM : fetchOpenMeteoDEM;
+        let res;
+        try {
+          res = await primary(lat, lon, captureKm);
+        } catch (err1) {
+          res = await secondary(lat, lon, captureKm);
+        }
+        if (token !== demFetchToken) return;
+        state.rawSize = res.size;
+        state.rawDEM = res.dem;
+        state.minElev = Math.round(res.minElev);
+        state.maxElev = Math.round(res.maxElev);
+        state.demSource = res.source;
+        if (labelName) state.locationName = labelName;
+        updateElevationReadouts();
+        setDemStatus('live', `${state.locationName} · ${res.source}`);
+        rebuildJewelryMesh();
+      } catch (err2) {
+        if (token !== demFetchToken) return;
+        if (isCity) {
+          showToast('Серверы карт зданий недоступны (сеть/блокировка) — показан рельеф');
+          try {
+            const fallback = await fetchTerrariumDEM(lat, lon, captureKm);
+            if (token !== demFetchToken) return;
+            state.rawSize = fallback.size;
+            state.rawDEM = fallback.dem;
+            state.rawBuildings = null;
+            state.rawRoads = null;
+            state.minElev = Math.round(fallback.minElev);
+            state.maxElev = Math.round(fallback.maxElev);
+            updateElevationReadouts();
+            setDemStatus('live', `${state.locationName} · Рельеф (здания недоступны)`);
+            rebuildJewelryMesh();
+            return;
+          } catch (e3) {}
+        }
+        generateProceduralAlpineDEM(512, lat, lon);
+        state.rawBuildings = null;
+        state.rawRoads = null;
+        updateElevationReadouts();
+        setDemStatus('live', `${state.locationName} · Процедурный рельеф`);
+        rebuildJewelryMesh();
+      }
+    }
+
+    function setDemStatus(mode, text) {
+      const dot = document.getElementById('dem-dot');
+      const txt = document.getElementById('dem-status-text');
+      dot.className = 'status-dot ' + (mode === 'loading' ? 'loading' : 'live');
+      txt.textContent = text;
+    }
+
+    function updateElevationReadouts() {
+      const delta = Math.max(0, state.maxElev - state.minElev);
+      document.getElementById('stat-min').textContent = `${state.minElev} м`;
+      document.getElementById('stat-max').textContent = `${state.maxElev} м`;
+      document.getElementById('stat-delta').textContent = `${delta} м`;
+      const deltaPill = document.getElementById('map-delta-pill');
+      if (deltaPill) deltaPill.textContent = `↕ ${delta} м`;
+      const placeEl = document.getElementById('map-place-readout');
+      if (placeEl) placeEl.textContent = state.locationName;
+      document.getElementById('map-coords-readout').textContent =
+        `${state.lat.toFixed(4)}° ${state.lat >= 0 ? 'N' : 'S'}, ${Math.abs(state.lon).toFixed(4)}° ${state.lon >= 0 ? 'E' : 'W'}`;
+    }
+
+    // =========================================================================
+    // 5. PARAMETRIC WATERTIGHT 3D JEWELRY GEOMETRY ENGINE
+    // =========================================================================
+    // Map unit square (u,v in [-1,1]) to various shapes with clean perimeter
+    function mapToCircle(u, v, rx, ry) {
+      const x = u * Math.sqrt(Math.max(0, 1 - (v * v) * 0.5)) * rx;
+      const y = v * Math.sqrt(Math.max(0, 1 - (u * u) * 0.5)) * ry;
+      const rNorm = Math.sqrt((x / rx) ** 2 + (y / ry) ** 2);
+      return [x, y, rNorm];
+    }
+
+    function mapToRoundedRect(u, v, hw, hh, cr) {
+      const s = Math.max(Math.abs(u), Math.abs(v));
+      if (s < 1e-6) return [0, 0, 0];
+      const tx = u / s;
+      const ty = v / s;
+      const dx = tx * hw;
+      const dy = ty * hh;
+      const ix = hw - cr;
+      const iy = hh - cr;
+      let t = 1.0;
+
+      if (Math.abs(dx) > ix && Math.abs(dy) > iy) {
+        const cx = Math.sign(dx) * ix;
+        const cy = Math.sign(dy) * iy;
+        // Solve |t*d - c|^2 = cr^2
+        const a = dx * dx + dy * dy;
+        const b = -2 * (dx * cx + dy * cy);
+        const c = cx * cx + cy * cy - cr * cr;
+        const disc = Math.max(0, b * b - 4 * a * c);
+        t = (-b + Math.sqrt(disc)) / (2 * a);
+      }
+      return [s * t * dx, s * t * dy, s];
+    }
+
+    function mapToHex(u, v, R) {
+      const s = Math.max(Math.abs(u), Math.abs(v));
+      if (s < 1e-6) return [0, 0, 0];
+      // Smooth circle-to-hex radial distance
+      const [cx, cy] = mapToCircle(u, v, 1, 1);
+      const ang = Math.atan2(cy, cx);
+      // Pointy-top hexagon (top vertex at +Y)
+      const sector = Math.PI / 3;
+      const localA = ((ang - Math.PI / 2) % sector + sector) % sector - sector / 2;
+      const hexR = (R * Math.cos(Math.PI / 6)) / Math.cos(localA);
+      // Slight subtle corner rounding
+      const smoothHexR = hexR * 0.94 + R * 0.92 * 0.06;
+      const rLen = Math.hypot(cx, cy);
+      return [cx / Math.max(1e-6, rLen) * rLen * smoothHexR, cy / Math.max(1e-6, rLen) * rLen * smoothHexR, rLen];
+    }
+
+    // Smooth edge attenuation based on state.rimFade
+    function edgeAttenuation(rNorm) {
+      const fade = state.rimFade / 100; // 0..0.35
+      // Tiny 2.5% safety margin so outer perimeter stitches cleanly to polished bevel
+      const margin = Math.max(0.025, fade);
+      if (rNorm >= 1.0 - 0.015) return 0;
+      const start = Math.max(0, 1.0 - margin - 0.015);
+      if (rNorm <= start) return 1.0;
+      const t = (1.0 - 0.015 - rNorm) / Math.max(1e-4, margin);
+      return t * t * (3 - 2 * t);
+    }
+
+    // Compute vertex color shade for realistic precious metal crevices (silver, gold, rose gold)
+    function getReliefColor(hNorm, finish) {
+      const h = Math.max(0, Math.min(1, hNorm));
+      if (finish === 'oxidized') {
+        // Darkened silver valleys, bright gleaming peaks
+        const c = 0.28 + Math.pow(h, 0.65) * 0.72;
+        return [c, c, c * 1.02];
+      }
+      if (finish === 'gold' || finish === 'gold_satin') {
+        // Warm deep-gold crevice contrast so facets & buildings glow richly
+        const c = 0.78 + Math.pow(h, 0.75) * 0.22;
+        return [c * 1.02, c * 0.98, c * 0.90];
+      }
+      if (finish === 'rosegold') {
+        // Subtle copper-rose warmth in valleys
+        const c = 0.80 + Math.pow(h, 0.75) * 0.20;
+        return [c * 1.02, c * 0.96, c * 0.94];
+      }
+      if (finish === 'satin') {
+        const c = 0.86 + h * 0.14;
+        return [c, c, c];
+      }
+      // Polished silver: subtle crisp crevice depth
+      const c = 0.90 + h * 0.10;
+      return [c, c, c];
+    }
+
+    // Build a 100% watertight relief medallion / plate / signet crown (TypedArray fast path up to 600x600!)
+    function buildReliefPlateGeometry(shapeMapper, thickness, N, heightmap, amplitude, finish, zOffset = 0, bevelSize = 0.35) {
+      const dim = N + 1;
+      const halfT = thickness * 0.5;
+      const M = 4 * N;
+      const totalVerts = dim * dim + 3 * M + 1;
+      const totalIndices = N * N * 6 + 3 * M * 6 + M * 3;
+
+      const positions = new Float32Array(totalVerts * 3);
+      const colors = new Float32Array(totalVerts * 3);
+      const indices = new Uint32Array(totalIndices);
+
+      // 1. Front relief grid vertices (0 .. dim*dim - 1)
+      const gridXY = new Float32Array(dim * dim * 2);
+      let vCursor = 0;
+      for (let j = 0; j < dim; j++) {
+        const v = (j / N) * 2 - 1;
+        for (let i = 0; i < dim; i++) {
+          const u = (i / N) * 2 - 1;
+          const [x, y, rNorm] = shapeMapper(u, v);
+          const idx = j * dim + i;
+          gridXY[idx * 2] = x;
+          gridXY[idx * 2 + 1] = y;
+          const att = edgeAttenuation(rNorm);
+          const hNorm = heightmap[idx] * att;
+          positions[vCursor] = x;
+          positions[vCursor + 1] = y;
+          positions[vCursor + 2] = zOffset + halfT + hNorm * amplitude;
+          const [cr, cg, cb] = getReliefColor(hNorm, finish);
+          colors[vCursor] = cr;
+          colors[vCursor + 1] = cg;
+          colors[vCursor + 2] = cb;
+          vCursor += 3;
+        }
+      }
+
+      // Front face triangles (facing +Z)
+      let iCursor = 0;
+      for (let j = 0; j < N; j++) {
+        const rowA = j * dim;
+        const rowD = (j + 1) * dim;
+        for (let i = 0; i < N; i++) {
+          const a = rowA + i;
+          const b = a + 1;
+          const d = rowD + i;
+          const c = d + 1;
+          if (((i + j) & 1) === 0) {
+            indices[iCursor++] = a; indices[iCursor++] = b; indices[iCursor++] = c;
+            indices[iCursor++] = a; indices[iCursor++] = c; indices[iCursor++] = d;
+          } else {
+            indices[iCursor++] = a; indices[iCursor++] = b; indices[iCursor++] = d;
+            indices[iCursor++] = b; indices[iCursor++] = c; indices[iCursor++] = d;
+          }
+        }
+      }
+
+      // 2. Collect CCW perimeter indices of front grid
+      const perimIdx = new Uint32Array(M);
+      let pk = 0;
+      for (let i = 0; i < N; i++) perimIdx[pk++] = 0 * dim + i;           // bottom
+      for (let j = 0; j < N; j++) perimIdx[pk++] = j * dim + N;           // right
+      for (let i = N; i > 0; i--) perimIdx[pk++] = N * dim + i;           // top
+      for (let j = N; j > 0; j--) perimIdx[pk++] = j * dim + 0;           // left
+
+      const rimR = finish === 'oxidized' ? 0.84 : 0.97;
+      const rimG = finish === 'oxidized' ? 0.84 : 0.97;
+      const rimB = finish === 'oxidized' ? 0.86 : 0.99;
+
+      function pushRing(scaleXY, zVal) {
+        const start = vCursor / 3;
+        const zFull = zOffset + zVal;
+        for (let k = 0; k < M; k++) {
+          const pi = perimIdx[k];
+          positions[vCursor] = gridXY[pi * 2] * scaleXY;
+          positions[vCursor + 1] = gridXY[pi * 2 + 1] * scaleXY;
+          positions[vCursor + 2] = zFull;
+          colors[vCursor] = rimR;
+          colors[vCursor + 1] = rimG;
+          colors[vCursor + 2] = rimB;
+          vCursor += 3;
+        }
+        return start;
+      }
+
+      const ringFrontBevel = pushRing(1.0 + bevelSize * 0.028, halfT - bevelSize);
+      const ringBackBevel  = pushRing(1.0 + bevelSize * 0.028, -halfT + bevelSize);
+      const ringBackEdge   = pushRing(1.0, -halfT);
+
+      function stitchRings(ringA, ringB, isArrayA) {
+        for (let k = 0; k < M; k++) {
+          const kNext = (k + 1) % M;
+          const a0 = isArrayA ? ringA[k] : ringA + k;
+          const a1 = isArrayA ? ringA[kNext] : ringA + kNext;
+          const b0 = ringB + k;
+          const b1 = ringB + kNext;
+          indices[iCursor++] = a0; indices[iCursor++] = b0; indices[iCursor++] = b1;
+          indices[iCursor++] = a0; indices[iCursor++] = b1; indices[iCursor++] = a1;
+        }
+      }
+
+      stitchRings(perimIdx, ringFrontBevel, true);
+      stitchRings(ringFrontBevel, ringBackBevel, false);
+      stitchRings(ringBackBevel, ringBackEdge, false);
+
+      // 3. Flat polished back face (facing -Z)
+      const backCenter = vCursor / 3;
+      positions[vCursor] = 0;
+      positions[vCursor + 1] = 0;
+      positions[vCursor + 2] = zOffset - halfT;
+      colors[vCursor] = rimR;
+      colors[vCursor + 1] = rimG;
+      colors[vCursor + 2] = rimB;
+      vCursor += 3;
+
+      for (let k = 0; k < M; k++) {
+        const kNext = (k + 1) % M;
+        indices[iCursor++] = backCenter;
+        indices[iCursor++] = ringBackEdge + kNext;
+        indices[iCursor++] = ringBackEdge + k;
+      }
+
+      const geom = new THREE.BufferGeometry();
+      geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      geom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      geom.setIndex(new THREE.BufferAttribute(indices, 1));
+      geom.computeVertexNormals();
+      return geom;
+    }
+
+    // Build sculpted jewelry bail (ушко)
+    function buildBailGeometry(topY, finish, pathSteps = 72, profSteps = 36) {
+      const positions = [];
+      const colors = [];
+      const indices = [];
+      const col = finish === 'oxidized' ? [0.85, 0.85, 0.88] : [0.98, 0.98, 1.0];
+
+      // Closed teardrop loop in YZ plane
+      const pts = [];
+      for (let i = 0; i < pathSteps; i++) {
+        const t = (i / pathSteps) * Math.PI * 2; // 0 at bottom join, PI at top apex
+        // Teardrop curve: narrow near pendant, gently rounded wide arch at top
+        const y = topY - 0.9 + (1 - Math.cos(t)) * 3.25;
+        const pinch = 0.55 + 0.45 * Math.sin(t * 0.5);
+        const z = Math.sin(t) * 2.55 * pinch;
+        pts.push(new THREE.Vector3(0, y, z));
+      }
+
+      for (let i = 0; i < pathSteps; i++) {
+        const prev = pts[(i - 1 + pathSteps) % pathSteps];
+        const curr = pts[i];
+        const next = pts[(i + 1) % pathSteps];
+        const tangent = new THREE.Vector3().subVectors(next, prev).normalize();
+        const right = new THREE.Vector3(1, 0, 0);
+        const normal = new THREE.Vector3().crossVectors(tangent, right).normalize();
+
+        // Tapered silver bail width: wider sleek face at top/front, slimmer at bottom
+        const t = (i / pathSteps) * Math.PI * 2;
+        const topFactor = 0.5 - 0.5 * Math.cos(t);
+        const halfW = 1.05 + topFactor * 0.95; // width along X
+        const halfH = 0.52 + topFactor * 0.30; // thickness radially
+
+        for (let j = 0; j < profSteps; j++) {
+          const a = (j / profSteps) * Math.PI * 2;
+          // Superellipse cross section (rounded sleek flat band!)
+          const ca = Math.cos(a), sa = Math.sin(a);
+          const lx = Math.sign(ca) * Math.pow(Math.abs(ca), 0.72) * halfW;
+          const ln = Math.sign(sa) * Math.pow(Math.abs(sa), 0.72) * halfH;
+          const vx = curr.x + right.x * lx + normal.x * ln;
+          const vy = curr.y + right.y * lx + normal.y * ln;
+          const vz = curr.z + right.z * lx + normal.z * ln;
+          positions.push(vx, vy, vz);
+          colors.push(col[0], col[1], col[2]);
+        }
+      }
+
+      for (let i = 0; i < pathSteps; i++) {
+        const iNext = (i + 1) % pathSteps;
+        for (let j = 0; j < profSteps; j++) {
+          const jNext = (j + 1) % profSteps;
+          const a = i * profSteps + j;
+          const b = iNext * profSteps + j;
+          const c = iNext * profSteps + jNext;
+          const d = i * profSteps + jNext;
+          indices.push(a, d, c, a, c, b);
+        }
+      }
+
+      const geom = new THREE.BufferGeometry();
+      geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geom.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      geom.setIndex(indices);
+      geom.computeVertexNormals();
+      return geom;
+    }
+
+    // Build Signet Ring Shank (finger hole along X, ring in YZ plane, flat signet table at +Z)
+    function buildSignetShankGeometry(innerR, topHalfX, topHalfY, topZ, finish, segU = 120, segV = 44) {
+      const positions = [];
+      const colors = [];
+      const indices = [];
+      const col = finish === 'oxidized' ? [0.85, 0.85, 0.88] : [0.98, 0.98, 1.0];
+
+      for (let i = 0; i < segU; i++) {
+        const phi = (i / segU) * Math.PI * 2; // 0 = top (+Z), PI = bottom (-Z)
+        const cosP = Math.cos(phi);
+        const sinP = Math.sin(phi);
+
+        // Smooth flare toward signet head (phi near 0)
+        const headBlend = Math.pow(Math.max(0, 0.5 * (1 + cosP)), 1.65);
+        const outerR = innerR + 1.85 + headBlend * (topZ - innerR - 1.85 + 0.65);
+        const halfWidthX = 2.3 + headBlend * (topHalfX - 2.3 + 0.35);
+
+        const midR = (innerR + outerR) * 0.5;
+        const radH = (outerR - innerR) * 0.5;
+
+        for (let j = 0; j < segV; j++) {
+          const theta = (j / segV) * Math.PI * 2; // 0 = outer, PI = inner
+          const ct = Math.cos(theta);
+          const st = Math.sin(theta);
+
+          // Comfort-fit D-profile cross-section
+          const rOff = Math.sign(ct) * Math.pow(Math.abs(ct), 0.78) * radH;
+          const xOff = Math.sign(st) * Math.pow(Math.abs(st), 0.74) * halfWidthX;
+
+          const r = midR + rOff;
+          let y = sinP * r;
+          let z = cosP * r;
+          let x = xOff;
+
+          // Smoothly flatten the top bezel table so the relief crown sits flush
+          if (z > topZ - 0.15) {
+            z = topZ - 0.15;
+            // Gently constrain X,Y at the flat table to match crown outline
+            const limY = topHalfY * 0.99;
+            if (Math.abs(y) > limY) y = Math.sign(y) * limY;
+          }
+
+          positions.push(x, y, z);
+          colors.push(col[0], col[1], col[2]);
+        }
+      }
+
+      for (let i = 0; i < segU; i++) {
+        const iNext = (i + 1) % segU;
+        for (let j = 0; j < segV; j++) {
+          const jNext = (j + 1) % segV;
+          const a = i * segV + j;
+          const b = iNext * segV + j;
+          const c = iNext * segV + jNext;
+          const d = i * segV + jNext;
+          indices.push(a, d, c, a, c, b);
+        }
+      }
+
+      const geom = new THREE.BufferGeometry();
+      geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geom.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      geom.setIndex(indices);
+      geom.computeVertexNormals();
+      return geom;
+    }
+
+    // Build Cylindrical Band Ring with wrapped mountain terrain on outer surface
+    function buildBandRingGeometry(innerR, bandW, bandT, heightmap, N, amplitude, finish, segCirc = 360, segW = 100) {
+      const segInner = 12; // inner smooth profile
+      const ringCols = segW + 1 + segInner; // closed cross-section loop!
+
+      const dim = N + 1;
+      const positions = [];
+      const colors = [];
+      const indices = [];
+      const baseOuterR = innerR + bandT;
+      const rimColor = finish === 'oxidized' ? [0.85, 0.85, 0.88] : [0.98, 0.98, 1.0];
+
+      for (let i = 0; i < segCirc; i++) {
+        const uCirc = i / segCirc;
+        const phi = uCirc * Math.PI * 2;
+        const cosP = Math.cos(phi);
+        const sinP = Math.sin(phi);
+
+        // Seamless mirror wrap around circumference so there is zero seam!
+        const uMir = uCirc < 0.5 ? uCirc * 2.0 : (1.0 - uCirc) * 2.0;
+        const hi = Math.min(N, Math.max(0, Math.round(uMir * N)));
+
+        // Outer face vertices (j = 0..segW, bottom to top)
+        for (let j = 0; j <= segW; j++) {
+          const v = j / segW; // 0..1
+          const y = (v - 0.5) * bandW;
+          const edgeDist = Math.min(v, 1 - v) * 2; // 0 at edge, 1 at middle
+          const fadeW = Math.max(0.12, state.rimFade / 100);
+          let att = 1.0;
+          if (edgeDist < fadeW) {
+            const t = edgeDist / fadeW;
+            att = t * t * (3 - 2 * t);
+          }
+          // Subtle beveled edge taper
+          const edgeBevel = edgeDist < 0.08 ? (1 - edgeDist / 0.08) * 0.35 : 0;
+
+          const hj = Math.min(N, Math.max(0, Math.round(v * N)));
+          const hNorm = heightmap[hj * dim + hi] * att;
+          const r = baseOuterR - edgeBevel + hNorm * amplitude * 0.82;
+
+          positions.push(cosP * r, y, sinP * r);
+          const [cr, cg, cb] = getReliefColor(hNorm, finish);
+          colors.push(cr, cg, cb);
+        }
+
+        // Inner comfort-fit arc from top (+bandW/2) down to bottom (-bandW/2)
+        for (let k = 0; k < segInner; k++) {
+          const t = (k + 1) / (segInner + 1); // 0..1 (top to bottom)
+          const y = (0.5 - t) * bandW;
+          // Gentle comfort-fit dome on the inner wall
+          const dome = Math.sin(t * Math.PI);
+          const r = innerR + (1 - dome) * 0.45;
+          positions.push(cosP * r, y, sinP * r);
+          colors.push(rimColor[0], rimColor[1], rimColor[2]);
+        }
+      }
+
+      for (let i = 0; i < segCirc; i++) {
+        const iNext = (i + 1) % segCirc;
+        for (let j = 0; j < ringCols; j++) {
+          const jNext = (j + 1) % ringCols;
+          const a = i * ringCols + j;
+          const b = iNext * ringCols + j;
+          const c = iNext * ringCols + jNext;
+          const d = i * ringCols + jNext;
+          indices.push(a, d, c, a, c, b);
+        }
+      }
+
+      const geom = new THREE.BufferGeometry();
+      geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geom.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      geom.setIndex(indices);
+      geom.computeVertexNormals();
+      return geom;
+    }
+
+    // =========================================================================
+    // 6. THREE.JS LUXURY SILVER STUDIO RENDERER
+    // =========================================================================
+    const container = document.getElementById('three-container');
+    const scene = new THREE.Scene();
+
+    const camera = new THREE.PerspectiveCamera(34, 1, 0.5, 400);
+    camera.position.set(16, 11, 46);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.18;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    container.appendChild(renderer.domElement);
+
+    // High-contrast Jewelry Photography Softbox Environment Map
+    function createJewelryStudioEnv() {
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      pmrem.compileEquirectangularShader();
+      const envScene = new THREE.Scene();
+      envScene.background = new THREE.Color(0x050507);
+
+      const addSoftbox = (w, h, color, intensity, pos, lookAt) => {
+        const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(intensity), side: THREE.DoubleSide });
+        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+        mesh.position.set(...pos);
+        mesh.lookAt(...lookAt);
+        envScene.add(mesh);
+      };
+
+      // Crisp bright white studio strip lights + dark gaps = authentic gleaming 925 silver reflections
+      addSoftbox(22, 6,  0xffffff, 4.2, [0, 16, 12],   [0, 0, 0]);
+      addSoftbox(8, 22,  0xf4f7ff, 3.6, [18, 4, 14],   [0, 0, 0]);
+      addSoftbox(7, 20,  0xdce4f5, 2.8, [-18, 6, 12],  [0, 0, 0]);
+      addSoftbox(18, 5,  0xffffff, 2.4, [0, -14, 14],  [0, 0, 0]);
+      addSoftbox(12, 16, 0x9aa4bd, 1.8, [14, 8, -16],  [0, 0, 0]);
+      addSoftbox(12, 16, 0xb8c0d4, 1.6, [-14, -4, -16],[0, 0, 0]);
+      // Fine specular pin accents
+      addSoftbox(3, 3,   0xffffff, 6.0, [9, 12, 18],   [0, 0, 0]);
+      addSoftbox(2.5, 9, 0xffffff, 4.5, [-10, 2, 19],  [0, 0, 0]);
+
+      const envRT = pmrem.fromScene(envScene, 0.025);
+      pmrem.dispose();
+      return envRT.texture;
+    }
+
+    scene.environment = createJewelryStudioEnv();
+
+    // Accent lights to carve mountain facets dramatically
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.35);
+    keyLight.position.set(22, 28, 30);
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0xcfe0ff, 0.95);
+    rimLight.position.set(-28, 12, -18);
+    scene.add(rimLight);
+
+    const underLight = new THREE.DirectionalLight(0x8892a8, 0.45);
+    underLight.position.set(4, -22, 16);
+    scene.add(underLight);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.enablePan = false;
+    controls.minDistance = 20;
+    controls.maxDistance = 95;
+    controls.autoRotate = state.autoRotate;
+    controls.autoRotateSpeed = 0.85;
+
+    const jewelryGroup = new THREE.Group();
+    scene.add(jewelryGroup);
+
+    const silverMaterial = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+      metalness: 0.96,
+      roughness: 0.14,
+      envMapIntensity: 1.35,
+      wireframe: false
+    });
+
+    function applySilverFinish() {
+      if (state.finish === 'polished') {
+        silverMaterial.color.setHex(0xffffff);
+        silverMaterial.metalness = 0.97;
+        silverMaterial.roughness = 0.12;
+        silverMaterial.envMapIntensity = 1.44;
+      } else if (state.finish === 'satin') {
+        silverMaterial.color.setHex(0xf2f3f7);
+        silverMaterial.metalness = 0.92;
+        silverMaterial.roughness = 0.34;
+        silverMaterial.envMapIntensity = 1.18;
+      } else if (state.finish === 'oxidized') {
+        silverMaterial.color.setHex(0xf0f1f5);
+        silverMaterial.metalness = 0.93;
+        silverMaterial.roughness = 0.24;
+        silverMaterial.envMapIntensity = 1.32;
+      } else if (state.finish === 'gold') {
+        silverMaterial.color.setHex(0xffd770);
+        silverMaterial.metalness = 0.97;
+        silverMaterial.roughness = 0.13;
+        silverMaterial.envMapIntensity = 1.50;
+      } else if (state.finish === 'rosegold') {
+        silverMaterial.color.setHex(0xf6b49e);
+        silverMaterial.metalness = 0.96;
+        silverMaterial.roughness = 0.14;
+        silverMaterial.envMapIntensity = 1.46;
+      } else if (state.finish === 'gold_satin') {
+        silverMaterial.color.setHex(0xf4cc6b);
+        silverMaterial.metalness = 0.92;
+        silverMaterial.roughness = 0.33;
+        silverMaterial.envMapIntensity = 1.24;
+      }
+      silverMaterial.wireframe = state.wireframe;
+      silverMaterial.needsUpdate = true;
+    }
+
+    let lastFramedModelId = null;
+    let isCurrentlyPreviewRes = false;
+
+    function rebuildJewelryMesh(isInteractivePreview = false) {
+      isCurrentlyPreviewRes = isInteractivePreview;
+      // Clear previous geometries cleanly
+      while (jewelryGroup.children.length > 0) {
+        const child = jewelryGroup.children[0];
+        if (child.geometry) child.geometry.dispose();
+        jewelryGroup.remove(child);
+      }
+
+      jewelryGroup.position.set(0, 0, 0);
+
+      const model = MODELS.find(m => m.id === state.modelId) || MODELS[0];
+      const q = MESH_QUALITIES[state.meshQuality] || MESH_QUALITIES.high;
+
+      // During active slider dragging, cap preview resolution for 60 FPS, then refine cleanly!
+      const plateN   = isInteractivePreview ? Math.min(q.plateN, 192)   : q.plateN;
+      const bandN    = isInteractivePreview ? Math.min(q.bandN, 148)    : q.bandN;
+      const bandCirc = isInteractivePreview ? Math.min(q.bandCirc, 220) : q.bandCirc;
+      const bandWSeg = isInteractivePreview ? Math.min(q.bandW, 60)     : q.bandW;
+      const bailS    = isInteractivePreview ? Math.min(q.bailSteps, 48) : q.bailSteps;
+      const bailP    = isInteractivePreview ? Math.min(q.bailProf, 24)  : q.bailProf;
+      const shankU   = isInteractivePreview ? Math.min(q.shankU, 80)    : q.shankU;
+      const shankV   = isInteractivePreview ? Math.min(q.shankV, 28)    : q.shankV;
+
+      const N = model.type === 'bandRing' ? bandN : plateN;
+      const heightmap = buildProcessedHeightmap(N);
+      applySilverFinish();
+
+      if (model.type === 'circle') {
+        const plate = buildReliefPlateGeometry(
+          (u, v) => mapToCircle(u, v, model.radius, model.radius),
+          model.thickness, N, heightmap, state.amplitude, state.finish, 0, 0.35
+        );
+        jewelryGroup.add(new THREE.Mesh(plate, silverMaterial));
+        if (model.hasBail) {
+          jewelryGroup.add(new THREE.Mesh(buildBailGeometry(model.radius, state.finish, bailS, bailP), silverMaterial));
+        }
+      } else if (model.type === 'roundedRect') {
+        const plate = buildReliefPlateGeometry(
+          (u, v) => mapToRoundedRect(u, v, model.hw, model.hh, model.cr),
+          model.thickness, N, heightmap, state.amplitude, state.finish, 0, 0.35
+        );
+        jewelryGroup.add(new THREE.Mesh(plate, silverMaterial));
+        if (model.hasBail) {
+          jewelryGroup.add(new THREE.Mesh(buildBailGeometry(model.hh, state.finish, bailS, bailP), silverMaterial));
+        }
+      } else if (model.type === 'hex') {
+        const plate = buildReliefPlateGeometry(
+          (u, v) => mapToHex(u, v, model.radius),
+          model.thickness, N, heightmap, state.amplitude, state.finish, 0, 0.35
+        );
+        jewelryGroup.add(new THREE.Mesh(plate, silverMaterial));
+        if (model.hasBail) {
+          jewelryGroup.add(new THREE.Mesh(buildBailGeometry(model.radius * 0.96, state.finish, bailS, bailP), silverMaterial));
+        }
+      } else if (model.type === 'signetCircle' || model.type === 'signetOval' || model.type === 'signetRect') {
+        const innerR = state.ringDiameter * 0.5;
+        const topZ = innerR + 4.1;
+        let topHalfX, topHalfY, mapper;
+        if (model.type === 'signetCircle') {
+          topHalfX = model.faceR; topHalfY = model.faceR;
+          mapper = (u, v) => mapToCircle(u, v, model.faceR, model.faceR);
+        } else if (model.type === 'signetOval') {
+          topHalfX = model.faceRx; topHalfY = model.faceRy;
+          mapper = (u, v) => mapToCircle(u, v, model.faceRx, model.faceRy);
+        } else {
+          topHalfX = model.faceHw; topHalfY = model.faceHh;
+          mapper = (u, v) => mapToRoundedRect(u, v, model.faceHw, model.faceHh, model.faceCr);
+        }
+
+        const shank = buildSignetShankGeometry(innerR, topHalfX, topHalfY, topZ, state.finish, shankU, shankV);
+        const crown = buildReliefPlateGeometry(
+          mapper, 1.35, N, heightmap, state.amplitude * 0.85, state.finish, topZ - 0.55, 0.25
+        );
+        jewelryGroup.add(new THREE.Mesh(shank, silverMaterial));
+        jewelryGroup.add(new THREE.Mesh(crown, silverMaterial));
+      } else if (model.type === 'bandRing') {
+        const innerR = state.ringDiameter * 0.5;
+        const band = buildBandRingGeometry(innerR, model.bandW, model.bandT, heightmap, N, state.amplitude, state.finish, bandCirc, bandWSeg);
+        jewelryGroup.add(new THREE.Mesh(band, silverMaterial));
+      }
+
+      // Compute exact triangle count for UI badges
+      let triCount = 0;
+      for (const child of jewelryGroup.children) {
+        const g = child.geometry;
+        if (g && g.index) triCount += g.index.count / 3;
+        else if (g && g.attributes.position) triCount += g.attributes.position.count / 3;
+      }
+      state.triangleCount = Math.round(triCount);
+
+      // Mathematically center every model's bounding box at world (0, 0, 0)
+      jewelryGroup.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(jewelryGroup);
+      if (!box.isEmpty()) {
+        const center = new THREE.Vector3();
+        box.getCenter(center);
+        jewelryGroup.position.set(-center.x, -center.y, -center.z);
+        jewelryGroup.updateMatrixWorld(true);
+      }
+
+      if (lastFramedModelId !== model.id) {
+        frameCameraForModel(model);
+        lastFramedModelId = model.id;
+      }
+
+      updateHUD();
+    }
+
+    function frameCameraForModel(model) {
+      jewelryGroup.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(jewelryGroup);
+      const sphere = new THREE.Sphere();
+      box.getBoundingSphere(sphere);
+      const radius = Math.max(8, sphere.radius || 14);
+
+      const vFov = THREE.MathUtils.degToRad(camera.fov);
+      const aspect = Math.max(0.4, camera.aspect || 1);
+      const hFov = 2 * Math.atan(Math.tan(vFov * 0.5) * aspect);
+      const limitingFov = Math.min(vFov, hFov);
+      // Comfortable framing margin so model sits centered with breathing room above HUD
+      const dist = (radius / Math.sin(limitingFov * 0.5)) * 1.18;
+
+      let dir;
+      if (model.type === 'bandRing') {
+        dir = new THREE.Vector3(0.50, 0.45, 0.74).normalize();
+      } else if (model.category === 'ring') {
+        dir = new THREE.Vector3(0.48, 0.34, 0.81).normalize();
+      } else {
+        dir = new THREE.Vector3(0.24, 0.14, 0.96).normalize();
+      }
+
+      // Slight downward target offset nudges the model gently upward into clear space above bottom HUD
+      const targetY = -radius * 0.08;
+      controls.target.set(0, targetY, 0);
+      camera.position.set(dir.x * dist, targetY + dir.y * dist, dir.z * dist);
+      controls.minDistance = Math.max(12, radius * 1.45);
+      controls.maxDistance = Math.max(95, radius * 6.0);
+      controls.update();
+    }
+
+    function resizeRenderer() {
+      const rect = container.getBoundingClientRect();
+      const w = Math.round(rect.width || container.clientWidth);
+      const h = Math.round(rect.height || container.clientHeight);
+      if (w > 0 && h > 0) {
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.setSize(w, h, true);
+      }
+    }
+
+    new ResizeObserver(() => {
+      resizeRenderer();
+    }).observe(container);
+    window.addEventListener('resize', resizeRenderer);
+    window.addEventListener('orientationchange', () => setTimeout(resizeRenderer, 150));
+    resizeRenderer();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    // =========================================================================
+    // 7. THUMBNAIL GENERATOR FOR STEP 1 CARDS
+    // =========================================================================
+    function renderCardThumbnail(canvas, model) {
+      const size = 180;
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#08080a';
+      ctx.fillRect(0, 0, size, size);
+
+      const cx = size / 2;
+      const cy = size / 2 + (model.hasBail ? 10 : 0);
+
+      // Subtle chain arc for pendants
+      if (model.hasBail) {
+        ctx.strokeStyle = '#2a2a32';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.ellipse(cx, 12, 74, 28, 0, 0.25, Math.PI - 0.25);
+        ctx.stroke();
+
+        // Silver bail
+        const bg = ctx.createLinearGradient(cx - 10, cy - 55, cx + 10, cy - 30);
+        bg.addColorStop(0, '#f5f6fa');
+        bg.addColorStop(0.5, '#868996');
+        bg.addColorStop(1, '#e8eaf0');
+        ctx.fillStyle = bg;
+        ctx.beginPath();
+        ctx.roundRect(cx - 7, cy - 60, 14, 24, 6);
+        ctx.fill();
+        ctx.fillStyle = '#08080a';
+        ctx.beginPath();
+        ctx.roundRect(cx - 3.5, cy - 55, 7, 13, 3);
+        ctx.fill();
+      }
+
+      ctx.save();
+      // Define silhouette path
+      ctx.beginPath();
+      if (model.type === 'circle') {
+        const r = model.radius * 3.1;
+        ctx.arc(cx, cy, Math.min(48, r), 0, Math.PI * 2);
+      } else if (model.type === 'roundedRect') {
+        const w = model.hw * 3.1;
+        const h = model.hh * 3.1;
+        const sc = Math.min(1, 48 / Math.max(w, h));
+        ctx.roundRect(cx - w * sc, cy - h * sc, w * 2 * sc, h * 2 * sc, model.cr * 3 * sc);
+      } else if (model.type === 'hex') {
+        const r = 44;
+        for (let k = 0; k < 6; k++) {
+          const a = -Math.PI / 2 + (k * Math.PI) / 3;
+          const px = cx + Math.cos(a) * r;
+          const py = cy + Math.sin(a) * r;
+          if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+      } else if (model.category === 'ring' && model.type !== 'bandRing') {
+        // Draw ring shank behind signet face
+        ctx.strokeStyle = '#7e828f';
+        ctx.lineWidth = 11;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy + 12, 44, 34, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        if (model.type === 'signetCircle') ctx.arc(cx, cy - 10, 29, 0, Math.PI * 2);
+        else if (model.type === 'signetOval') ctx.ellipse(cx, cy - 10, 25, 32, 0, 0, Math.PI * 2);
+        else ctx.roundRect(cx - 25, cy - 40, 50, 60, 10);
+      } else {
+        // Band ring
+        ctx.lineWidth = 22;
+        const rg = ctx.createLinearGradient(cx - 50, cy - 30, cx + 50, cy + 30);
+        rg.addColorStop(0, '#eef0f5');
+        rg.addColorStop(0.35, '#595c66');
+        rg.addColorStop(0.65, '#ffffff');
+        rg.addColorStop(1, '#3d4048');
+        ctx.strokeStyle = rg;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, 42, 24, -0.25, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+        return;
+      }
+
+      // Polished silver base fill
+      const baseGrad = ctx.createLinearGradient(cx - 46, cy - 46, cx + 46, cy + 46);
+      baseGrad.addColorStop(0, '#f7f8fc');
+      baseGrad.addColorStop(0.35, '#9ea2ae');
+      baseGrad.addColorStop(0.65, '#565963');
+      baseGrad.addColorStop(1, '#d7dae2');
+      ctx.fillStyle = baseGrad;
+      ctx.fill();
+      ctx.clip();
+
+      // Faceted metallic mountain ridges overlay inside silhouette
+      const seed = model.id.charCodeAt(0) + model.id.length * 7;
+      for (let t = 0; t < 46; t++) {
+        const rx = cx - 42 + ((t * 37 + seed * 13) % 88);
+        const ry = cy - 42 + ((t * 53 + seed * 19) % 86);
+        // Diagonal relief cutoff
+        if (model.id === 'circle_25' && rx - cx + (ry - cy) < -12) continue;
+        const s = 9 + ((t * 17) % 14);
+        const shade = (t % 3 === 0) ? 'rgba(255,255,255,0.78)' : (t % 3 === 1 ? 'rgba(24,25,30,0.68)' : 'rgba(180,184,196,0.6)');
+        ctx.fillStyle = shade;
+        ctx.beginPath();
+        ctx.moveTo(rx, ry - s);
+        ctx.lineTo(rx + s * 0.85, ry + s * 0.65);
+        ctx.lineTo(rx - s * 0.7, ry + s * 0.55);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // Crisp specular border
+      ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+      ctx.lineWidth = 1.2;
+      if (model.type === 'circle') {
+        ctx.beginPath();
+        ctx.arc(cx, cy, Math.min(48, model.radius * 3.1), 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+
+    function renderModelCatalog() {
+      const gridP = document.getElementById('grid-pendants');
+      const gridR = document.getElementById('grid-rings');
+      gridP.innerHTML = '';
+      gridR.innerHTML = '';
+
+      for (const m of MODELS) {
+        const btn = document.createElement('button');
+        btn.className = 'model-card' + (m.id === state.modelId ? ' selected' : '');
+        btn.dataset.id = m.id;
+        btn.innerHTML = `
+          <div class="model-thumb-wrap"><canvas></canvas></div>
+          <div class="model-card-meta">
+            <span class="model-card-size">${m.sizeLabel}</span>
+            <span class="model-card-name">${m.name}</span>
+          </div>
+        `;
+        const canvas = btn.querySelector('canvas');
+        renderCardThumbnail(canvas, m);
+        btn.addEventListener('click', () => {
+          state.modelId = m.id;
+          document.querySelectorAll('.model-card').forEach(el => el.classList.toggle('selected', el.dataset.id === m.id));
+          updateReticleShape();
+          document.getElementById('ring-size-group').style.display = m.category === 'ring' ? 'block' : 'none';
+          rebuildJewelryMesh();
+        });
+        (m.category === 'pendant' ? gridP : gridR).appendChild(btn);
+      }
+    }
+
+    function updateReticleShape() {
+      const m = MODELS.find(x => x.id === state.modelId) || MODELS[0];
+      const reticle = document.getElementById('map-reticle');
+      reticle.className = 'map-reticle ' + (m.reticle || 'circle');
+    }
+
+    // =========================================================================
+    // 8. LEAFLET MAP & GEOCODING
+    // =========================================================================
+    let mapInstance = null;
+    let mapMoveTimer = null;
+    let suppressMapMoveFetch = 0;
+    let baseLayers = {};
+    let activeBaseLayer = null;
+
+    function moveMapProgrammatically(lat, lon, zoom) {
+      if (!mapInstance) return;
+      suppressMapMoveFetch = Date.now() + 1400;
+      clearTimeout(mapMoveTimer);
+      if (typeof zoom === 'number') {
+        mapInstance.setView([lat, lon], zoom, { animate: true });
+      } else {
+        mapInstance.panTo([lat, lon], { animate: true });
+      }
+    }
+
+    function setBasemapLayer(layerKey) {
+      if (!mapInstance || !baseLayers[layerKey]) return;
+      state.mapLayer = layerKey;
+      if (activeBaseLayer) mapInstance.removeLayer(activeBaseLayer);
+      activeBaseLayer = baseLayers[layerKey];
+      activeBaseLayer.addTo(mapInstance);
+      document.querySelectorAll('#basemap-toggle .seg-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.layer === layerKey);
+      });
+    }
+
+    function initMap() {
+      if (mapInstance || typeof L === 'undefined') return;
+      mapInstance = L.map('leaflet-map', {
+        center: [state.lat, state.lon],
+        zoom: 11,
+        zoomControl: false,
+        attributionControl: true
+      });
+
+      L.control.zoom({ position: 'topright' }).addTo(mapInstance);
+
+      // 100% keyless public basemaps that work even from local file:// without Referer blocking!
+      const topoLayer = L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
+        { maxZoom: 18, attribution: '&copy; Esri, USGS, NOAA' }
+      );
+      const streetsLayer = L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+        { maxZoom: 18, attribution: '&copy; Esri, HERE, Garmin, OSM' }
+      );
+      const satLayer = L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+        { maxZoom: 18, attribution: '&copy; Esri World Imagery' }
+      );
+
+      baseLayers = { topo: topoLayer, streets: streetsLayer, satellite: satLayer };
+      const initLayerKey = baseLayers[state.mapLayer] ? state.mapLayer : 'topo';
+      setBasemapLayer(initLayerKey);
+
+      mapInstance.on('move', () => {
+        const c = mapInstance.getCenter();
+        state.lat = c.lat;
+        state.lon = c.lng;
+        updateElevationReadouts();
+      });
+
+      mapInstance.on('moveend', () => {
+        const c = mapInstance.getCenter();
+        state.lat = c.lat;
+        state.lon = c.lng;
+        if (Date.now() < suppressMapMoveFetch) return;
+        clearTimeout(mapMoveTimer);
+        mapMoveTimer = setTimeout(() => {
+          loadRealElevation(state.lat, state.lon, state.captureKm, `${state.lat.toFixed(2)}°, ${state.lon.toFixed(2)}°`);
+        }, 650);
+      });
+    }
+
+    function renderLocationPresets() {
+      const wrap = document.getElementById('location-presets');
+      wrap.innerHTML = '';
+      for (const p of PRESET_LOCATIONS) {
+        const chip = document.createElement('button');
+        chip.className = 'preset-chip' + (p.name === state.locationName ? ' active' : '');
+        chip.textContent = p.name;
+        chip.addEventListener('click', () => {
+          state.lat = p.lat;
+          state.lon = p.lon;
+          state.captureKm = p.km;
+          state.locationName = p.name;
+          state.offsetX = 0;
+          state.offsetY = 0;
+          let targetZoom = 11;
+          if (p.mode === 'osm_city') {
+            state.demProvider = 'osm_city';
+            state.smooth = 0;
+            state.cutoff = 0;
+            state.peakRound = 0;
+            targetZoom = 15;
+            if (mapInstance) setBasemapLayer('streets');
+          } else if (state.demProvider === 'osm_city') {
+            state.demProvider = 'terrarium';
+            state.smooth = 1;
+            state.cutoff = 32;
+            state.peakRound = 15;
+            if (mapInstance) setBasemapLayer('topo');
+          }
+          syncControlsFromState();
+          document.querySelectorAll('.preset-chip').forEach(el => el.classList.toggle('active', el.textContent === p.name));
+          moveMapProgrammatically(p.lat, p.lon, targetZoom);
+          loadRealElevation(p.lat, p.lon, p.km, p.name);
+        });
+        wrap.appendChild(chip);
+      }
+    }
+
+    async function searchPlace(query) {
+      const q = query.trim();
+      if (!q) return;
+      // Direct coordinates parsing "43.35, 42.45"
+      const coordMatch = q.match(/^(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)$/);
+      if (coordMatch) {
+        const lat = parseFloat(coordMatch[1]);
+        const lon = parseFloat(coordMatch[2]);
+        if (Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
+          state.lat = lat; state.lon = lon; state.locationName = `${lat.toFixed(3)}, ${lon.toFixed(3)}`;
+          moveMapProgrammatically(lat, lon, state.demProvider === 'osm_city' ? 15 : 11);
+          loadRealElevation(lat, lon, state.captureKm, state.locationName);
+          return;
+        }
+      }
+
+      setDemStatus('loading', 'Поиск локации...');
+      try {
+        const resp = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=ru&q=${encodeURIComponent(q)}`);
+        const items = await resp.json();
+        if (!items || items.length === 0) {
+          showToast('Локация не найдена');
+          setDemStatus('live', state.locationName);
+          return;
+        }
+        const hit = items[0];
+        const lat = parseFloat(hit.lat);
+        const lon = parseFloat(hit.lon);
+        const shortName = hit.display_name.split(',')[0];
+        state.lat = lat;
+        state.lon = lon;
+        state.locationName = shortName;
+        state.offsetX = 0;
+        state.offsetY = 0;
+        syncControlsFromState();
+        moveMapProgrammatically(lat, lon, state.demProvider === 'osm_city' ? 15 : 11);
+        loadRealElevation(lat, lon, state.captureKm, shortName);
+      } catch (e) {
+        showToast('Ошибка поиска (проверьте интернет)');
+        setDemStatus('live', state.locationName);
+      }
+    }
+
+    // =========================================================================
+    // 9. UI WIRING, STEPS, XY PAD, STL EXPORT, SHARE
+    // =========================================================================
+    function goToStep(newStep) {
+      state.step = Math.max(1, Math.min(4, newStep));
+      document.querySelectorAll('.step-panel').forEach((el, idx) => {
+        el.classList.toggle('active', idx + 1 === state.step);
+      });
+      const meta = STEP_TITLES[state.step - 1];
+      document.getElementById('step-heading').innerHTML = `${meta.title} <span>${meta.num}</span>`;
+      document.getElementById('btn-step-prev').disabled = state.step === 1;
+      document.getElementById('btn-step-next').disabled = state.step === 4;
+
+      document.querySelectorAll('.progress-pill').forEach((el, idx) => {
+        el.classList.remove('active', 'done');
+        if (idx + 1 === state.step) el.classList.add('active');
+        else if (idx + 1 < state.step) el.classList.add('done');
+      });
+
+      const ctaLabel = document.getElementById('cta-label');
+      ctaLabel.textContent = state.step < 4 ? 'ДАЛЕЕ' : 'СКАЧАТЬ STL';
+
+      if (state.step === 2) {
+        initMap();
+        setTimeout(() => { if (mapInstance) mapInstance.invalidateSize(); }, 60);
+      }
+      if (state.step === 4) {
+        updateSummaryTable();
+      }
+    }
+
+    function updateHUD() {
+      const m = MODELS.find(x => x.id === state.modelId) || MODELS[0];
+      const sizeStr = m.category === 'ring' ? `${m.sizeLabel} · Ø${state.ringDiameter}` : m.sizeLabel;
+      document.getElementById('hud-title').textContent = `${m.name} · ${sizeStr}`;
+      updateSummaryTable();
+    }
+
+    function updateSummaryTable() {
+      const m = MODELS.find(x => x.id === state.modelId) || MODELS[0];
+      document.getElementById('sum-model').textContent = `${m.name} · ${m.sizeLabel}`;
+      document.getElementById('sum-location').textContent = state.locationName;
+      document.getElementById('sum-coords').textContent = `${state.lat.toFixed(4)}, ${state.lon.toFixed(4)}`;
+      document.getElementById('sum-amp').textContent = `${state.amplitude.toFixed(1)} мм`;
+      document.getElementById('sum-smooth').textContent = `${state.smooth} / ${state.peakRound}%`;
+      document.getElementById('sum-cutoff').textContent = `${state.cutoff}%`;
+      document.getElementById('sum-finish').textContent = FINISH_LABELS[state.finish];
+      const qMeta = MESH_QUALITIES[state.meshQuality] || MESH_QUALITIES.high;
+      const triFmt = state.triangleCount >= 1000
+        ? `${Math.round(state.triangleCount / 1000)}K треуг.`
+        : `${state.triangleCount} треуг.`;
+      const polyBadge = document.getElementById('polycount-badge');
+      if (polyBadge) polyBadge.textContent = isCurrentlyPreviewRes ? `${triFmt} (предпр.)` : triFmt;
+      const sumQ = document.getElementById('sum-quality');
+      if (sumQ) sumQ.textContent = `${qMeta.label} · ${triFmt}`;
+    }
+
+    function syncControlsFromState() {
+      document.getElementById('rng-capture-km').value = kmToSlider(state.captureKm);
+      document.getElementById('val-capture-km').textContent = formatCaptureKm(state.captureKm);
+
+      document.getElementById('rng-bldg-scale').value = state.buildingScale;
+      document.getElementById('val-bldg-scale').textContent = `${state.buildingScale.toFixed(2)}×`;
+      document.getElementById('rng-terrain-mix').value = state.terrainMix;
+      document.getElementById('val-terrain-mix').textContent = `${state.terrainMix}%`;
+      document.getElementById('rng-road-depth').value = state.roadDepth;
+      document.getElementById('val-road-depth').textContent = `${state.roadDepth}%`;
+      const cityGroup = document.getElementById('city-controls-group');
+      if (cityGroup) cityGroup.style.display = state.demProvider === 'osm_city' ? 'block' : 'none';
+
+      document.getElementById('rng-rotation').value = state.rotationDeg;
+      document.getElementById('val-rotation').textContent = `${state.rotationDeg}°`;
+
+      document.getElementById('rng-amplitude').value = state.amplitude;
+      document.getElementById('val-amplitude').textContent = `${state.amplitude.toFixed(1)} мм`;
+
+      document.getElementById('rng-smooth').value = state.smooth;
+      document.getElementById('val-smooth').textContent = `${state.smooth}`;
+
+      document.getElementById('rng-peak-round').value = state.peakRound;
+      document.getElementById('val-peak-round').textContent = `${state.peakRound}%`;
+
+      document.getElementById('rng-cutoff').value = state.cutoff;
+      document.getElementById('val-cutoff').textContent = `${state.cutoff}%`;
+
+      document.getElementById('rng-rim-fade').value = state.rimFade;
+      document.getElementById('val-rim-fade').textContent = `${state.rimFade}%`;
+
+      document.getElementById('chk-invert').checked = state.invert;
+
+      document.getElementById('rng-ring-size').value = state.ringDiameter;
+      document.getElementById('val-ring-size').textContent = `${state.ringDiameter.toFixed(1)} мм`;
+
+      document.querySelectorAll('.finish-btn').forEach(b => b.classList.toggle('active', b.dataset.finish === state.finish));
+      document.querySelectorAll('#quality-grid .quality-btn').forEach(b => b.classList.toggle('active', b.dataset.quality === state.meshQuality));
+      document.querySelectorAll('#basemap-toggle .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.layer === state.mapLayer));
+      document.querySelectorAll('#dem-source-toggle .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.dem === state.demProvider));
+
+      // Update XY dot position
+      const dot = document.getElementById('xy-dot');
+      const px = 50 + (state.offsetX / 0.35) * 44;
+      const py = 50 + (state.offsetY / 0.35) * 44;
+      dot.style.left = `${Math.max(8, Math.min(92, px))}%`;
+      dot.style.top = `${Math.max(8, Math.min(92, py))}%`;
+
+      const m = MODELS.find(x => x.id === state.modelId) || MODELS[0];
+      document.getElementById('ring-size-group').style.display = m.category === 'ring' ? 'block' : 'none';
+      updateReticleShape();
+    }
+
+    // Adaptive LOD rebuild: 60 FPS preview while dragging, automatic full-res refine right after!
+    let rebuildQueued = false;
+    let refineTimer = null;
+
+    function scheduleRebuild() {
+      clearTimeout(refineTimer);
+      if (!rebuildQueued) {
+        rebuildQueued = true;
+        requestAnimationFrame(() => {
+          rebuildQueued = false;
+          const needsLod = state.meshQuality !== 'standard';
+          rebuildJewelryMesh(needsLod);
+        });
+      }
+      if (state.meshQuality !== 'standard') {
+        refineTimer = setTimeout(() => {
+          rebuildJewelryMesh(false);
+        }, 180);
+      }
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.remove('show'), 2300);
+    }
+
+    function exportBinarySTL() {
+      clearTimeout(refineTimer);
+      if (isCurrentlyPreviewRes) {
+        rebuildJewelryMesh(false);
+      }
+      const exporter = new STLExporter();
+      const result = exporter.parse(jewelryGroup, { binary: true });
+      const blob = new Blob([result], { type: 'application/octet-stream' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const safeLoc = state.locationName.replace(/[^a-zA-Zа-яА-Я0-9_-]/g, '_').slice(0, 24);
+      a.href = url;
+      a.download = `karta_pamyati_${state.modelId}_${safeLoc}.stl`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      const kTris = Math.round(state.triangleCount / 1000);
+      showToast(`STL сохранён · ${kTris}K треуг. (1:1 мм)`);
+    }
+
+    function shareConfiguration() {
+      const payload = {
+        modelId: state.modelId,
+        locationName: state.locationName,
+        lat: Number(state.lat.toFixed(5)),
+        lon: Number(state.lon.toFixed(5)),
+        captureKm: state.captureKm,
+        offsetX: Number(state.offsetX.toFixed(3)),
+        offsetY: Number(state.offsetY.toFixed(3)),
+        rotationDeg: state.rotationDeg,
+        amplitude: state.amplitude,
+        smooth: state.smooth,
+        peakRound: state.peakRound,
+        cutoff: state.cutoff,
+        rimFade: state.rimFade,
+        invert: state.invert,
+        ringDiameter: state.ringDiameter,
+        finish: state.finish,
+        demProvider: state.demProvider,
+        buildingScale: state.buildingScale,
+        terrainMix: state.terrainMix,
+        roadDepth: state.roadDepth,
+        meshQuality: state.meshQuality
+      };
+      const hash = '#cfg=' + btoa(encodeURIComponent(JSON.stringify(payload)));
+      try {
+        history.replaceState(null, '', hash);
+      } catch (e) {}
+      const fullUrl = location.href;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(fullUrl).then(() => showToast('Ссылка на конфигурацию скопирована'));
+      } else {
+        showToast('Конфигурация сохранена в адресной строке');
+      }
+    }
+
+    function saveRenderPNG() {
+      renderer.render(scene, camera);
+      const url = renderer.domElement.toDataURL('image/png');
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `karta_pamyati_${state.modelId}.png`;
+      a.click();
+      showToast('Рендер PNG сохранён');
+    }
+
+    // Bind interactive XY pad
+    function setupXYPad() {
+      const pad = document.getElementById('xy-pad');
+      let dragging = false;
+      const handleMove = (clientX, clientY) => {
+        const rect = pad.getBoundingClientRect();
+        const nx = Math.max(-1, Math.min(1, ((clientX - rect.left) / rect.width) * 2 - 1));
+        const ny = Math.max(-1, Math.min(1, ((clientY - rect.top) / rect.height) * 2 - 1));
+        state.offsetX = nx * 0.32;
+        state.offsetY = ny * 0.32;
+        syncControlsFromState();
+        scheduleRebuild();
+      };
+
+      pad.addEventListener('pointerdown', (e) => {
+        dragging = true;
+        pad.setPointerCapture(e.pointerId);
+        handleMove(e.clientX, e.clientY);
+      });
+      pad.addEventListener('pointermove', (e) => {
+        if (dragging) handleMove(e.clientX, e.clientY);
+      });
+      pad.addEventListener('pointerup', () => { dragging = false; });
+      pad.addEventListener('pointercancel', () => { dragging = false; });
+    }
+
+    // Custom heightmap PNG/JPG upload
+    document.getElementById('file-heightmap').addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const outSize = 512;
+          const c = document.createElement('canvas');
+          c.width = outSize; c.height = outSize;
+          const ctx = c.getContext('2d');
+          ctx.drawImage(img, 0, 0, outSize, outSize);
+          const data = ctx.getImageData(0, 0, outSize, outSize).data;
+          const dem = new Float32Array(outSize * outSize);
+          for (let k = 0; k < outSize * outSize; k++) {
+            const idx = k * 4;
+            dem[k] = (data[idx] * 0.299 + data[idx + 1] * 0.587 + data[idx + 2] * 0.114) * 10;
+          }
+          state.rawSize = outSize;
+          state.rawDEM = dem;
+          state.minElev = 0;
+          state.maxElev = 2550;
+          state.locationName = file.name.replace(/\.[^.]+$/, '').slice(0, 18);
+          state.offsetX = 0; state.offsetY = 0;
+          updateElevationReadouts();
+          setDemStatus('live', `${state.locationName} · Польз. карта`);
+          rebuildJewelryMesh();
+          showToast('Карта высот применена');
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    // Wire sliders & buttons
+    document.getElementById('rng-capture-km').addEventListener('input', (e) => {
+      state.captureKm = sliderToKm(parseInt(e.target.value, 10));
+      document.getElementById('val-capture-km').textContent = formatCaptureKm(state.captureKm);
+    });
+    document.getElementById('rng-capture-km').addEventListener('change', () => {
+      loadRealElevation(state.lat, state.lon, state.captureKm, state.locationName);
+    });
+
+    document.getElementById('rng-rotation').addEventListener('input', (e) => {
+      state.rotationDeg = parseInt(e.target.value, 10);
+      document.getElementById('val-rotation').textContent = `${state.rotationDeg}°`;
+      scheduleRebuild();
+    });
+
+    document.getElementById('rng-amplitude').addEventListener('input', (e) => {
+      state.amplitude = parseFloat(e.target.value);
+      document.getElementById('val-amplitude').textContent = `${state.amplitude.toFixed(1)} мм`;
+      scheduleRebuild();
+    });
+
+    document.getElementById('rng-smooth').addEventListener('input', (e) => {
+      state.smooth = parseInt(e.target.value, 10);
+      document.getElementById('val-smooth').textContent = `${state.smooth}`;
+      scheduleRebuild();
+    });
+
+    document.getElementById('rng-peak-round').addEventListener('input', (e) => {
+      state.peakRound = parseInt(e.target.value, 10);
+      document.getElementById('val-peak-round').textContent = `${state.peakRound}%`;
+      scheduleRebuild();
+    });
+
+    document.getElementById('rng-cutoff').addEventListener('input', (e) => {
+      state.cutoff = parseInt(e.target.value, 10);
+      document.getElementById('val-cutoff').textContent = `${state.cutoff}%`;
+      scheduleRebuild();
+    });
+
+    document.getElementById('rng-rim-fade').addEventListener('input', (e) => {
+      state.rimFade = parseInt(e.target.value, 10);
+      document.getElementById('val-rim-fade').textContent = `${state.rimFade}%`;
+      scheduleRebuild();
+    });
+
+    document.getElementById('chk-invert').addEventListener('change', (e) => {
+      state.invert = e.target.checked;
+      scheduleRebuild();
+    });
+
+    document.getElementById('rng-ring-size').addEventListener('input', (e) => {
+      state.ringDiameter = parseFloat(e.target.value);
+      document.getElementById('val-ring-size').textContent = `${state.ringDiameter.toFixed(1)} мм`;
+      scheduleRebuild();
+    });
+
+    document.querySelectorAll('.finish-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.finish = btn.dataset.finish;
+        document.querySelectorAll('.finish-btn').forEach(b => b.classList.toggle('active', b === btn));
+        rebuildJewelryMesh();
+      });
+    });
+
+    document.querySelectorAll('#quality-grid .quality-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        clearTimeout(refineTimer);
+        state.meshQuality = btn.dataset.quality;
+        document.querySelectorAll('#quality-grid .quality-btn').forEach(b => b.classList.toggle('active', b === btn));
+        rebuildJewelryMesh(false);
+        const qMeta = MESH_QUALITIES[state.meshQuality];
+        showToast(`Детализация: ${qMeta.label}`);
+      });
+    });
+
+    document.getElementById('btn-reset-pos').addEventListener('click', () => {
+      state.offsetX = 0; state.offsetY = 0; state.rotationDeg = 0;
+      syncControlsFromState();
+      rebuildJewelryMesh();
+    });
+
+    document.getElementById('btn-reset-relief').addEventListener('click', () => {
+      state.amplitude = 2.4; state.smooth = 1; state.peakRound = 15;
+      state.cutoff = 32; state.rimFade = 8; state.invert = false;
+      syncControlsFromState();
+      rebuildJewelryMesh();
+    });
+
+    document.getElementById('map-search-btn').addEventListener('click', () => {
+      searchPlace(document.getElementById('map-search-input').value);
+    });
+    document.getElementById('map-search-input').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') searchPlace(e.target.value);
+    });
+
+    document.getElementById('btn-pull-dem').addEventListener('click', () => {
+      loadRealElevation(state.lat, state.lon, state.captureKm, state.locationName);
+    });
+
+    document.querySelectorAll('#basemap-toggle .seg-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        setBasemapLayer(btn.dataset.layer);
+      });
+    });
+
+    document.querySelectorAll('#dem-source-toggle .seg-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const prev = state.demProvider;
+        state.demProvider = btn.dataset.dem;
+        if (state.demProvider === 'osm_city' && prev !== 'osm_city') {
+          // Smart city zoom & crisp wall settings
+          if (state.captureKm > 2.0) state.captureKm = 0.65;
+          state.smooth = 0;
+          state.cutoff = 0;
+          state.peakRound = 0;
+          if (mapInstance) {
+            if (mapInstance.getZoom() < 14) moveMapProgrammatically(state.lat, state.lon, 15);
+            setBasemapLayer('streets');
+          }
+          showToast('Режим 3D-квартала OSM · приблизьте к городу');
+        } else if (state.demProvider !== 'osm_city' && prev === 'osm_city') {
+          if (state.captureKm < 2.0) state.captureKm = 12;
+          state.smooth = 1;
+          state.cutoff = 32;
+          state.peakRound = 15;
+          if (mapInstance && mapInstance.getZoom() > 13) moveMapProgrammatically(state.lat, state.lon, 11);
+        }
+        syncControlsFromState();
+        loadRealElevation(state.lat, state.lon, state.captureKm, state.locationName);
+      });
+    });
+
+    // City 3D sliders
+    document.getElementById('rng-bldg-scale').addEventListener('input', (e) => {
+      state.buildingScale = parseFloat(e.target.value);
+      document.getElementById('val-bldg-scale').textContent = `${state.buildingScale.toFixed(2)}×`;
+      scheduleRebuild();
+    });
+    document.getElementById('rng-terrain-mix').addEventListener('input', (e) => {
+      state.terrainMix = parseInt(e.target.value, 10);
+      document.getElementById('val-terrain-mix').textContent = `${state.terrainMix}%`;
+      scheduleRebuild();
+    });
+    document.getElementById('rng-road-depth').addEventListener('input', (e) => {
+      state.roadDepth = parseInt(e.target.value, 10);
+      document.getElementById('val-road-depth').textContent = `${state.roadDepth}%`;
+      scheduleRebuild();
+    });
+    document.getElementById('btn-reset-city').addEventListener('click', () => {
+      state.buildingScale = 1.15;
+      state.terrainMix = 30;
+      state.roadDepth = 35;
+      syncControlsFromState();
+      rebuildJewelryMesh();
+    });
+
+    document.getElementById('btn-north').addEventListener('click', () => {
+      state.rotationDeg = 0;
+      document.getElementById('rng-rotation').value = 0;
+      document.getElementById('val-rotation').textContent = '0°';
+      rebuildJewelryMesh();
+    });
+
+    // Step navigation
+    document.getElementById('btn-step-prev').addEventListener('click', () => goToStep(state.step - 1));
+    document.getElementById('btn-step-next').addEventListener('click', () => goToStep(state.step + 1));
+    document.getElementById('btn-cta-next').addEventListener('click', () => {
+      if (state.step < 4) goToStep(state.step + 1);
+      else exportBinarySTL();
+    });
+    document.querySelectorAll('.progress-pill').forEach(el => {
+      el.addEventListener('click', () => goToStep(parseInt(el.dataset.step, 10)));
+    });
+
+    // Viewport controls
+    document.getElementById('btn-autorotate').addEventListener('click', (e) => {
+      state.autoRotate = !state.autoRotate;
+      controls.autoRotate = state.autoRotate;
+      e.currentTarget.classList.toggle('active', state.autoRotate);
+    });
+    document.getElementById('btn-reset-cam').addEventListener('click', () => {
+      const m = MODELS.find(x => x.id === state.modelId) || MODELS[0];
+      frameCameraForModel(m);
+    });
+    document.getElementById('btn-wireframe').addEventListener('click', (e) => {
+      state.wireframe = !state.wireframe;
+      e.currentTarget.classList.toggle('active', state.wireframe);
+      applySilverFinish();
+    });
+
+    // Exports & Share
+    document.getElementById('btn-export-top').addEventListener('click', exportBinarySTL);
+    document.getElementById('btn-download-stl').addEventListener('click', exportBinarySTL);
+    document.getElementById('btn-share').addEventListener('click', shareConfiguration);
+    document.getElementById('btn-copy-link').addEventListener('click', shareConfiguration);
+    document.getElementById('btn-screenshot').addEventListener('click', saveRenderPNG);
+
+    // =========================================================================
+    // 10. BOOTSTRAP
+    // =========================================================================
+    renderModelCatalog();
+    renderLocationPresets();
+    setupXYPad();
+    syncControlsFromState();
+
+    // Instant startup with rich procedural alpine topography, then seamlessly pull real DEM!
+    generateProceduralAlpineDEM(512, state.lat, state.lon);
+    updateElevationReadouts();
+    resizeRenderer();
+    rebuildJewelryMesh();
+    goToStep(1);
+    requestAnimationFrame(() => {
+      resizeRenderer();
+      const m = MODELS.find(x => x.id === state.modelId) || MODELS[0];
+      frameCameraForModel(m);
+    });
+
+    // Fetch real elevation for initial location in background
+    loadRealElevation(state.lat, state.lon, state.captureKm, state.locationName);
+  </script>
+</body>
+</html>
