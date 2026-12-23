@@ -1419,6 +1419,9 @@
             <div class="cat-title">Жетоны с отверстием</div>
             <div class="model-grid" id="grid-pierced"></div>
 
+            <div class="cat-title">Плашки (без отверстий)</div>
+            <div class="model-grid" id="grid-plaques"></div>
+
             <div class="cat-title">Печатки (единый рельеф)</div>
             <div class="model-grid" id="grid-flow-signets"></div>
 
@@ -1619,6 +1622,17 @@
                   <span class="slider-val" id="val-bldg-scale">1.15×</span>
                 </div>
                 <input type="range" id="rng-bldg-scale" min="0" max="2.5" step="0.05" value="1.15" />
+              </div>
+
+              <div class="slider-row">
+                <div class="slider-header">
+                  <div>
+                    <div class="slider-label">Ширина и длина зданий</div>
+                    <div class="slider-hint">Отдельный коэффициент масштаба основания домов (X и Y)</div>
+                  </div>
+                  <span class="slider-val" id="val-bldg-footprint">1.00×</span>
+                </div>
+                <input type="range" id="rng-bldg-footprint" min="0.40" max="2.20" step="0.05" value="1.00" />
               </div>
 
               <div class="slider-row">
@@ -1885,6 +1899,8 @@
       { id: 'dogtag_hole',    category: 'pierced', type: 'roundedRect', name: 'ЖЕТОН',   sizeLabel: '20×34 · ОТВ.', hw: 10.0, hh: 17.0, cr: 4.5, thickness: 2.4, hasBail: false, hasHole: true, holeY: 12.7, defaultHoleD: 3.8, totalH: 34.0, reticle: 'rect' },
       { id: 'square_22_hole', category: 'pierced', type: 'roundedRect', name: 'КВАДРАТ', sizeLabel: '22 ММ · ОТВ.', hw: 11.0, hh: 11.0, cr: 3.2, thickness: 2.5, hasBail: false, hasHole: true, holeY: 7.7,  defaultHoleD: 3.2, totalH: 22.0, reticle: 'square' },
       { id: 'hex_24_hole',    category: 'pierced', type: 'hex',         name: 'ГЕКСАГОН', sizeLabel: '24 ММ · ОТВ.', radius: 12.0, thickness: 2.5, hasBail: false, hasHole: true, holeY: 7.5,  defaultHoleD: 3.2, totalH: 23.8, reticle: 'circle' },
+      // Solid Plaques (no bail, no hole, 100% full-surface relief)
+      { id: 'plaque_20x34',   category: 'plaque',  type: 'roundedRect', name: 'ПЛАШКА',   sizeLabel: '20×34 ММ', hw: 10.0, hh: 17.0, cr: 4.5, thickness: 2.4, hasBail: false, hasHole: false, reticle: 'rect' },
       // Classic Signets & Wide Band
       { id: 'signet_circle', category: 'ring', type: 'signetCircle', name: 'ПЕЧАТКА', sizeLabel: 'КРУГ 14 ММ', faceR: 7.2, defaultBandT: 2.0, reticle: 'circle' },
       { id: 'signet_oval',   category: 'ring', type: 'signetOval',   name: 'ПЕЧАТКА', sizeLabel: 'ОВАЛ 13×16', faceRx: 6.5, faceRy: 8.2, defaultBandT: 2.0, reticle: 'oval' },
@@ -2009,7 +2025,9 @@
       rawVectorBuildings: null,  // Array of { ptsKm: [[dxKm, dyKm]...], heightM, minHeightM } for Overture 3D crisp blocks
       maxBldgHeight: 0,
       buildingCount: 0,
-      buildingScale: 1.15,       // 0..2.5
+      buildingScale: 1.15,       // 0..2.5 (height multiplier)
+      buildingFootprintScale: 1.0, // 0.4..2.2 (width & length multiplier around each building center)
+      lastRasterFpScale: 1.0,    // tracks rasterized buffer footprint scale for osm_city
       terrainMix: 30,            // 0..100 %
       roadDepth: 35,             // 0..100 %
       simplifyBoxes: true,       // Simplify building footprints to crisp oriented parallelepipeds (cubes)
@@ -2122,6 +2140,59 @@
     // =========================================================================
     const FIELD_HALF_MM = 20.0; // 40 mm x 40 mm physical workspace (covers every model up to 34mm+!)
 
+    // Re-rasterize state.rawBuildings from state.rawVectorBuildings with custom width/length scale
+    // (enables live buildingFootprintScale in Город 3D raster mode & on curved rings!)
+    function rerasterizeRawBuildings(fpScale) {
+      const vecs = state.rawVectorBuildings;
+      if (!vecs || vecs.length === 0 || !state.rawBuildings) return;
+      const outSize = state.rawSize || 768;
+      const spanKm = Math.max(0.1, state.rawSpanKm || (state.captureKm * 2.4));
+      const maxH = Math.max(1.0, state.maxBldgHeight || 30.0);
+
+      const bCanvas = document.createElement('canvas');
+      bCanvas.width = outSize;
+      bCanvas.height = outSize;
+      const bCtx = bCanvas.getContext('2d', { willReadFrequently: true });
+      bCtx.fillStyle = '#000000';
+      bCtx.fillRect(0, 0, outSize, outSize);
+
+      const sorted = vecs.slice().sort((a, b) => a.heightM - b.heightM);
+      const kmToPx = outSize / spanKm;
+      const halfPx = outSize * 0.5;
+
+      for (let i = 0; i < sorted.length; i++) {
+        const b = sorted[i];
+        const pts = b.ptsKm;
+        if (!pts || pts.length < 3) continue;
+        let cx = 0, cy = 0;
+        for (let k = 0; k < pts.length; k++) { cx += pts[k][0]; cy += pts[k][1]; }
+        cx /= pts.length; cy /= pts.length;
+
+        const gray = Math.max(14, Math.min(255, Math.round((b.heightM / maxH) * 255)));
+        bCtx.fillStyle = `rgb(${gray},${gray},${gray})`;
+        bCtx.beginPath();
+        for (let k = 0; k < pts.length; k++) {
+          const xKm = cx + (pts[k][0] - cx) * fpScale;
+          const yKm = cy + (pts[k][1] - cy) * fpScale;
+          const px = halfPx + xKm * kmToPx;
+          const py = halfPx - yKm * kmToPx;
+          if (k === 0) bCtx.moveTo(px, py); else bCtx.lineTo(px, py);
+        }
+        bCtx.closePath();
+        bCtx.fill('evenodd');
+      }
+
+      const pixels = bCtx.getImageData(0, 0, outSize, outSize).data;
+      const dst = state.rawBuildings.length === outSize * outSize
+        ? state.rawBuildings
+        : new Float32Array(outSize * outSize);
+      for (let k = 0; k < outSize * outSize; k++) {
+        dst[k] = (pixels[k * 4] / 255) * maxH;
+      }
+      state.rawBuildings = dst;
+      state.lastRasterFpScale = fpScale;
+    }
+
     function buildPhysicalTerrainField(isInteractivePreview = false) {
       const fieldRes = isInteractivePreview ? 256 : 512;
       const dim = fieldRes + 1;
@@ -2140,10 +2211,8 @@
       const shiftU = (state.panOffsetX || 0) + (state.offsetX * state.captureKm) * kmToUV;
       const shiftV = (state.panOffsetY || 0) + (state.offsetY * state.captureKm) * kmToUV;
 
-      const activeModel = MODELS.find(m => m.id === state.modelId) || MODELS[0];
       const useVectorPrisms = state.demProvider === 'overture_3d' &&
-        Array.isArray(state.rawVectorBuildings) && state.rawVectorBuildings.length > 0 &&
-        activeModel.type !== 'flowSignet' && activeModel.type !== 'bandRing';
+        Array.isArray(state.rawVectorBuildings) && state.rawVectorBuildings.length > 0;
       const isCityRasterMode = (state.demProvider === 'osm_city' || (state.demProvider === 'overture_3d' && !useVectorPrisms)) &&
         state.rawBuildings && state.maxBldgHeight > 0;
 
@@ -2183,6 +2252,11 @@
           grid[k] = Math.max(0, Math.min(1.45, h * terrainScaleMul));
         }
       } else {
+        // Keep raster buildings synced with width/length footprint scale slider!
+        if (Math.abs((state.lastRasterFpScale || 1.0) - state.buildingFootprintScale) > 0.001 &&
+            Array.isArray(state.rawVectorBuildings) && state.rawVectorBuildings.length > 0) {
+          rerasterizeRawBuildings(state.buildingFootprintScale);
+        }
         // City 3D composite in physical mm: Terrain + Real OSM Buildings + Recessed Streets/Water
         const tGrid = new Float32Array(dim * dim);
         const bGrid = new Float32Array(dim * dim);
@@ -3004,6 +3078,7 @@
         buildingCount: buildings.length,
         maxBldgHeight: maxBldgH,
         size: outSize,
+        spanKm: Math.max(0.1, (north - south) * 111.32),
         minElev: terrainRes.minElev,
         maxElev: terrainRes.maxElev + maxBldgH,
         source: buildings.length > 0 ? `${sourceLabel} (${buildings.length} зд.)` : `${sourceLabel} · рельеф`
@@ -3214,6 +3289,7 @@
         buildingCount: buildings.length,
         maxBldgHeight: maxBldgH,
         size: outSize,
+        spanKm: Math.max(0.1, spanF * tileKm),
         minElev: terrainRes.minElev,
         maxElev: terrainRes.maxElev + maxBldgH,
         source: buildings.length > 0 ? `OpenFreeMap (${buildings.length} зд.)` : 'OpenFreeMap · рельеф'
@@ -3500,6 +3576,7 @@
         buildingCount: vectorBuildings.length,
         maxBldgHeight: maxBldgH,
         size: outSize,
+        spanKm: Math.max(0.1, spanF * tileKm),
         minElev: terrainRes.minElev,
         maxElev: terrainRes.maxElev + maxBldgH,
         source: vectorBuildings.length > 0 ? `Overture 3D (${vectorBuildings.length} зд.)` : 'Overture 3D · рельеф'
@@ -3597,12 +3674,13 @@
           state.rawDEM = res.dem;
           state.rawCenterLat = lat;
           state.rawCenterLon = lon;
-          state.rawSpanKm = Math.max(captureKm * 2.4, 0.5);
+          state.rawSpanKm = res.spanKm || Math.max(captureKm * 2.4, 0.5);
           state.panOffsetX = 0;
           state.panOffsetY = 0;
           state.rawBuildings = res.buildings;
           state.rawRoads = res.roads;
           state.rawVectorBuildings = res.vectorBuildings || [];
+          state.lastRasterFpScale = 1.0;
           state.buildingCount = res.buildingCount;
           state.maxBldgHeight = res.maxBldgHeight;
           state.minElev = Math.round(res.minElev);
@@ -5210,6 +5288,7 @@
 
       const maxH = Math.max(12.0, state.maxBldgHeight || 30.0);
       const hScaleMm = (state.amplitude * 0.92 * state.buildingScale) / maxH;
+      const fpScale = Math.max(0.35, Math.min(2.5, state.buildingFootprintScale || 1.0));
       const minDimMm = Math.max(0.08, state.minBldgMm);
       const simplify = !!state.simplifyBoxes;
 
@@ -5241,19 +5320,32 @@
           if (yMm > bMaxY) bMaxY = yMm;
         }
 
-        // Fast AABB reject outside jewelry outline
-        if (bMaxX < minCX || bMinX > maxCX || bMaxY < minCY || bMinY > maxCY) continue;
+        // Fast AABB reject outside jewelry outline (expanded when footprint scale > 1.0)
+        const expandPad = fpScale > 1.0 ? Math.max(bMaxX - bMinX, bMaxY - bMinY) * (fpScale - 1.0) * 0.65 : 0;
+        if (bMaxX + expandPad < minCX || bMinX - expandPad > maxCX || bMaxY + expandPad < minCY || bMinY - expandPad > maxCY) continue;
 
         // Optional simplification to crisp oriented rectangular block (кубик / параллелепипед)!
         let poly = mmPts;
         if (simplify) {
           const obb = computeMinAreaOBB(mmPts);
           if (!obb) continue;
-          if (Math.min(obb.w, obb.h) < minDimMm) continue;
+          if (Math.min(obb.w, obb.h) * fpScale < minDimMm) continue;
           poly = obb.ring;
         } else {
-          if (Math.min(bMaxX - bMinX, bMaxY - bMinY) < minDimMm) continue;
+          if (Math.min(bMaxX - bMinX, bMaxY - bMinY) * fpScale < minDimMm) continue;
           if (polySignedArea2D(poly) < 0) poly = poly.slice().reverse();
+        }
+
+        // Apply independent width & length footprint scale around each building's own center!
+        if (Math.abs(fpScale - 1.0) > 0.001) {
+          let cx = 0, cy = 0;
+          for (let k = 0; k < poly.length; k++) { cx += poly[k][0]; cy += poly[k][1]; }
+          cx /= poly.length; cy /= poly.length;
+          const scaled = new Array(poly.length);
+          for (let k = 0; k < poly.length; k++) {
+            scaled[k] = [cx + (poly[k][0] - cx) * fpScale, cy + (poly[k][1] - cy) * fpScale];
+          }
+          poly = scaled;
         }
 
         // Clip cleanly to exact jewelry boundary (razor-sharp edge slice!)
@@ -5334,6 +5426,396 @@
 
       if (renderedCount === 0 || indices.length === 0) return null;
 
+      const geom = new THREE.BufferGeometry();
+      geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geom.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      geom.setIndex(indices);
+      geom.computeVertexNormals();
+      return geom;
+    }
+
+    // Helper: emit a 100% watertight crisp-walled 3D prism in an arbitrary right-handed frame (eX x eY = eZ)
+    function emitPrismInFrame(positions, colors, indices, ringUV, roofTris, hBot, hTop, origX, origY, origZ, eX, eY, eZ, roofCol, wallCol) {
+      const n = ringUV.length;
+      const [rR, rG, rB] = roofCol;
+      const [wR, wG, wB] = wallCol;
+
+      const pushPt = (u, v, h, cR, cG, cB) => {
+        positions.push(
+          origX + u * eX[0] + v * eY[0] + h * eZ[0],
+          origY + u * eX[1] + v * eY[1] + h * eZ[1],
+          origZ + u * eX[2] + v * eY[2] + h * eZ[2]
+        );
+        colors.push(cR, cG, cB);
+      };
+
+      // 1. Flat Roof (+eZ)
+      const rStart = positions.length / 3;
+      for (let k = 0; k < n; k++) pushPt(ringUV[k][0], ringUV[k][1], hTop, rR, rG, rB);
+      for (let t = 0; t < roofTris.length; t++) {
+        const tri = roofTris[t];
+        indices.push(rStart + tri[0], rStart + tri[1], rStart + tri[2]);
+      }
+
+      // 2. Embedded Flat Floor (-eZ, closes the solid cleanly inside the ring body)
+      const fStart = positions.length / 3;
+      for (let k = 0; k < n; k++) pushPt(ringUV[k][0], ringUV[k][1], hBot, wR, wG, wB);
+      for (let t = 0; t < roofTris.length; t++) {
+        const tri = roofTris[t];
+        indices.push(fStart + tri[0], fStart + tri[2], fStart + tri[1]);
+      }
+
+      // 3. Dedicated 90° Vertical Walls (4 unshared vertices per wall -> razor-sharp architectural edges!)
+      for (let k = 0; k < n; k++) {
+        const p0 = ringUV[k];
+        const p1 = ringUV[(k + 1) % n];
+        const wStart = positions.length / 3;
+        pushPt(p0[0], p0[1], hBot, wR, wG, wB);
+        pushPt(p1[0], p1[1], hBot, wR, wG, wB);
+        pushPt(p1[0], p1[1], hTop, rR * 0.94, rG * 0.94, rB * 0.94);
+        pushPt(p0[0], p0[1], hTop, rR * 0.94, rG * 0.94, rB * 0.94);
+        indices.push(wStart, wStart + 1, wStart + 2, wStart, wStart + 2, wStart + 3);
+      }
+    }
+
+    // Build crisp 3D vector building blocks/prisms wrapped 360° around Cylindrical Band Rings (slim_band 4.5mm & band_ring 8mm)
+    function buildBandRingVectorBuildingsGeometry(innerR, bandW, bandT, sampleMm, amplitude, finish) {
+      const vecs = state.rawVectorBuildings;
+      if (!vecs || vecs.length === 0) return null;
+
+      const baseOuterR = innerR + bandT;
+      const halfArcMm = Math.min(FIELD_HALF_MM - 0.5, Math.PI * baseOuterR * 0.5);
+      const edgePad = Math.max(0.22, (state.rimFade / 100) * bandW * 0.45);
+      const halfW = Math.max(0.4, bandW * 0.5 - edgePad);
+      const halfX = Math.max(2.0, halfArcMm - 0.16);
+
+      const clipPoly = [
+        [-halfX, -halfW],
+        [ halfX, -halfW],
+        [ halfX,  halfW],
+        [-halfX,  halfW]
+      ];
+
+      const kmPerMm = state.captureKm / 20.0;
+      const mmPerKm = 1.0 / kmPerMm;
+      const rawSpanKm = Math.max(0.1, state.rawSpanKm || (state.captureKm * 2.4));
+
+      const shiftKmX = (state.panOffsetX || 0) * rawSpanKm + state.offsetX * state.captureKm;
+      const shiftKmY = -(state.panOffsetY || 0) * rawSpanKm - state.offsetY * state.captureKm;
+      const rad = (state.rotationDeg * Math.PI) / 180;
+      const cosR = Math.cos(rad);
+      const sinR = Math.sin(rad);
+
+      const maxH = Math.max(12.0, state.maxBldgHeight || 30.0);
+      const hScaleMm = (amplitude * 0.82 * state.buildingScale) / maxH;
+      const fpScale = Math.max(0.35, Math.min(2.5, state.buildingFootprintScale || 1.0));
+      const minDimMm = Math.max(0.08, state.minBldgMm);
+      const simplify = !!state.simplifyBoxes;
+
+      const positions = [];
+      const colors = [];
+      const indices = [];
+      let renderedCount = 0;
+
+      for (let bIdx = 0; bIdx < vecs.length; bIdx++) {
+        const b = vecs[bIdx];
+        const src = b.ptsKm;
+        if (!src || src.length < 3) continue;
+
+        const mmPts = new Array(src.length);
+        let bMinX = Infinity, bMaxX = -Infinity, bMinY = Infinity, bMaxY = -Infinity;
+        for (let k = 0; k < src.length; k++) {
+          const rxMm = (src[k][0] - shiftKmX) * mmPerKm;
+          const ryMm = (src[k][1] - shiftKmY) * mmPerKm;
+          const xMm =  rxMm * cosR + ryMm * sinR;
+          const yMm = -rxMm * sinR + ryMm * cosR;
+          mmPts[k] = [xMm, yMm];
+          if (xMm < bMinX) bMinX = xMm;
+          if (xMm > bMaxX) bMaxX = xMm;
+          if (yMm < bMinY) bMinY = yMm;
+          if (yMm > bMaxY) bMaxY = yMm;
+        }
+
+        const expandPad = fpScale > 1.0 ? Math.max(bMaxX - bMinX, bMaxY - bMinY) * (fpScale - 1.0) * 0.65 : 0;
+        if (bMaxX + expandPad < -halfX || bMinX - expandPad > halfX || bMaxY + expandPad < -halfW || bMinY - expandPad > halfW) continue;
+
+        let poly = mmPts;
+        if (simplify) {
+          const obb = computeMinAreaOBB(mmPts);
+          if (!obb) continue;
+          if (Math.min(obb.w, obb.h) * fpScale < minDimMm) continue;
+          poly = obb.ring;
+        } else {
+          if (Math.min(bMaxX - bMinX, bMaxY - bMinY) * fpScale < minDimMm) continue;
+          if (polySignedArea2D(poly) < 0) poly = poly.slice().reverse();
+        }
+
+        if (Math.abs(fpScale - 1.0) > 0.001) {
+          let cx0 = 0, cy0 = 0;
+          for (let k = 0; k < poly.length; k++) { cx0 += poly[k][0]; cy0 += poly[k][1]; }
+          cx0 /= poly.length; cy0 /= poly.length;
+          const scaled = new Array(poly.length);
+          for (let k = 0; k < poly.length; k++) {
+            scaled[k] = [cx0 + (poly[k][0] - cx0) * fpScale, cy0 + (poly[k][1] - cy0) * fpScale];
+          }
+          poly = scaled;
+        }
+
+        const clipped = clipPolyToConvex(poly, clipPoly);
+        if (clipped.length < 3) continue;
+        const area = Math.abs(polySignedArea2D(clipped));
+        if (area < minDimMm * minDimMm * 0.45) continue;
+
+        const ring = polySignedArea2D(clipped) < 0 ? clipped.reverse() : clipped;
+
+        // Compute centroid in (xMm, yMm) and local UV offsets
+        let cx = 0, cy = 0;
+        for (let k = 0; k < ring.length; k++) { cx += ring[k][0]; cy += ring[k][1]; }
+        cx /= ring.length; cy /= ring.length;
+
+        // Underlying terrain elevation on cylinder matching buildBandRingGeometry
+        let minGroundR = Infinity, sumGroundR = 0, maxAbsDu = 0;
+        for (let k = 0; k < ring.length; k++) {
+          const du = ring[k][0] - cx;
+          if (Math.abs(du) > maxAbsDu) maxAbsDu = Math.abs(du);
+          const vNorm = ring[k][1] / bandW + 0.5;
+          const edgeDist = Math.min(vNorm, 1 - vNorm) * 2;
+          const fadeW = state.rimFade / 100;
+          let att = 1.0;
+          if (edgeDist < fadeW) {
+            const t = edgeDist / Math.max(1e-4, fadeW);
+            att = t * t * (3 - 2 * t);
+          }
+          const gr = baseOuterR + sampleMm(ring[k][0], ring[k][1]) * att * amplitude * 0.82;
+          if (gr < minGroundR) minGroundR = gr;
+          sumGroundR += gr;
+        }
+        const avgGroundR = sumGroundR / ring.length;
+        const sagitta = (maxAbsDu * maxAbsDu) / (2.0 * baseOuterR);
+        const bldgH = Math.max(0.24, b.heightM * hScaleMm);
+        const rBot = Math.max(innerR + 0.46, minGroundR - sagitta - 0.50);
+        const rTop = Math.max(rBot + 0.24, avgGroundR + bldgH);
+
+        const hNorm = Math.min(1.0, b.heightM / maxH);
+        const roofCol = getReliefColor(0.55 + hNorm * 0.45, finish);
+        const wallCol = getReliefColor(0.32 + hNorm * 0.38, finish);
+
+        // Emit symmetrically on BOTH front half [0, PI] and back half [PI, 2*PI] matching buildBandRingGeometry!
+        const phiFront = Math.PI * 0.5 * (1.0 + cx / halfArcMm);
+        for (let side = 0; side < 2; side++) {
+          const phiC = side === 0 ? phiFront : (Math.PI * 2.0 - phiFront);
+          const cosP = Math.cos(phiC);
+          const sinP = Math.sin(phiC);
+          // Right-handed frame: eX x eY = eZ (eZ = outward radial, eY = +Y band axis)
+          const eZ = [cosP, 0, sinP];
+          const eY = [0, 1, 0];
+          const eX = [sinP, 0, -cosP];
+
+          const localUV = new Array(ring.length);
+          if (side === 0) {
+            // Front half: +xMm increases phi (along -eX), so reverse order to preserve CCW in (u, v)!
+            for (let k = 0; k < ring.length; k++) {
+              const pt = ring[ring.length - 1 - k];
+              localUV[k] = [-(pt[0] - cx), pt[1] - cy];
+            }
+          } else {
+            // Back half: +xMm decreases phi (along +eX), already CCW in (u, v)!
+            for (let k = 0; k < ring.length; k++) {
+              const pt = ring[k];
+              localUV[k] = [pt[0] - cx, pt[1] - cy];
+            }
+          }
+          const roofTris = triangulateSimpleCCW(localUV);
+          if (roofTris.length === 0) continue;
+
+          emitPrismInFrame(positions, colors, indices, localUV, roofTris, rBot, rTop, 0, cy, 0, eX, eY, eZ, roofCol, wallCol);
+        }
+        renderedCount++;
+      }
+
+      if (renderedCount === 0 || indices.length === 0) return null;
+      const geom = new THREE.BufferGeometry();
+      geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geom.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      geom.setIndex(indices);
+      geom.computeVertexNormals();
+      return geom;
+    }
+
+    // Build crisp 3D vector building blocks/prisms across Integrated Flow Signet crown & shoulders
+    function buildFlowSignetVectorBuildingsGeometry(innerR, model, baseT, phiSpanDeg, sampleMm, amplitude, finish) {
+      const vecs = state.rawVectorBuildings;
+      if (!vecs || vecs.length === 0) return null;
+
+      const topHalfW = model.topWidth * 0.5;
+      const botHalfW = model.botWidth * 0.5;
+      const extraH = model.extraH;
+      const topZ = innerR + baseT + extraH;
+      const phiSpan = (phiSpanDeg * Math.PI) / 180;
+      const arcHalfY = topZ * phiSpan * 0.95;
+
+      const evalOuterR = (phi) => {
+        const cp = Math.cos(phi);
+        const flare = Math.pow(Math.max(0, 0.5 * (1 + cp)), 1.75);
+        const rRound = innerR + baseT + flare * (extraH + 1.40);
+        const rPlane = cp > 0.28 ? topZ / cp : 999.0;
+        return smoothMin(rRound, rPlane, 0.52);
+      };
+
+      const evalFlatHalfW = (phi) => {
+        const cp = Math.cos(phi);
+        const flare = Math.pow(Math.max(0, 0.5 * (1 + cp)), 1.75);
+        const halfW = botHalfW + (topHalfW - botHalfW) * flare;
+        const rOut = evalOuterR(phi);
+        const radH = (rOut - innerR) * 0.5;
+        const bevelR = Math.min(0.52, radH * 0.35, halfW * 0.22);
+        const rimInset = 1.0 - (state.rimFade / 100) * 0.45;
+        return Math.max(0.4, (halfW - bevelR) * 0.96 * rimInset);
+      };
+
+      // Tapered convex clip polygon following the signet crown width down onto the shoulders!
+      const clipPoly = [];
+      const steps = 10;
+      for (let k = 0; k <= steps; k++) {
+        const yMm = -arcHalfY + (k / steps) * (2 * arcHalfY);
+        const hw = evalFlatHalfW(-yMm / topZ);
+        clipPoly.push([hw, yMm]);
+      }
+      for (let k = steps; k >= 0; k--) {
+        const yMm = -arcHalfY + (k / steps) * (2 * arcHalfY);
+        const hw = evalFlatHalfW(-yMm / topZ);
+        clipPoly.push([-hw, yMm]);
+      }
+      if (polySignedArea2D(clipPoly) < 0) clipPoly.reverse();
+
+      const maxHalfX = topHalfW;
+      const kmPerMm = state.captureKm / 20.0;
+      const mmPerKm = 1.0 / kmPerMm;
+      const rawSpanKm = Math.max(0.1, state.rawSpanKm || (state.captureKm * 2.4));
+
+      const shiftKmX = (state.panOffsetX || 0) * rawSpanKm + state.offsetX * state.captureKm;
+      const shiftKmY = -(state.panOffsetY || 0) * rawSpanKm - state.offsetY * state.captureKm;
+      const rad = (state.rotationDeg * Math.PI) / 180;
+      const cosR = Math.cos(rad);
+      const sinR = Math.sin(rad);
+
+      const maxH = Math.max(12.0, state.maxBldgHeight || 30.0);
+      const hScaleMm = (amplitude * 0.85 * state.buildingScale) / maxH;
+      const fpScale = Math.max(0.35, Math.min(2.5, state.buildingFootprintScale || 1.0));
+      const minDimMm = Math.max(0.08, state.minBldgMm);
+      const simplify = !!state.simplifyBoxes;
+
+      const positions = [];
+      const colors = [];
+      const indices = [];
+      let renderedCount = 0;
+
+      for (let bIdx = 0; bIdx < vecs.length; bIdx++) {
+        const b = vecs[bIdx];
+        const src = b.ptsKm;
+        if (!src || src.length < 3) continue;
+
+        const mmPts = new Array(src.length);
+        let bMinX = Infinity, bMaxX = -Infinity, bMinY = Infinity, bMaxY = -Infinity;
+        for (let k = 0; k < src.length; k++) {
+          const rxMm = (src[k][0] - shiftKmX) * mmPerKm;
+          const ryMm = (src[k][1] - shiftKmY) * mmPerKm;
+          const xMm =  rxMm * cosR + ryMm * sinR;
+          const yMm = -rxMm * sinR + ryMm * cosR;
+          mmPts[k] = [xMm, yMm];
+          if (xMm < bMinX) bMinX = xMm;
+          if (xMm > bMaxX) bMaxX = xMm;
+          if (yMm < bMinY) bMinY = yMm;
+          if (yMm > bMaxY) bMaxY = yMm;
+        }
+
+        const expandPad = fpScale > 1.0 ? Math.max(bMaxX - bMinX, bMaxY - bMinY) * (fpScale - 1.0) * 0.65 : 0;
+        if (bMaxX + expandPad < -maxHalfX || bMinX - expandPad > maxHalfX || bMaxY + expandPad < -arcHalfY || bMinY - expandPad > arcHalfY) continue;
+
+        let poly = mmPts;
+        if (simplify) {
+          const obb = computeMinAreaOBB(mmPts);
+          if (!obb) continue;
+          if (Math.min(obb.w, obb.h) * fpScale < minDimMm) continue;
+          poly = obb.ring;
+        } else {
+          if (Math.min(bMaxX - bMinX, bMaxY - bMinY) * fpScale < minDimMm) continue;
+          if (polySignedArea2D(poly) < 0) poly = poly.slice().reverse();
+        }
+
+        if (Math.abs(fpScale - 1.0) > 0.001) {
+          let cx0 = 0, cy0 = 0;
+          for (let k = 0; k < poly.length; k++) { cx0 += poly[k][0]; cy0 += poly[k][1]; }
+          cx0 /= poly.length; cy0 /= poly.length;
+          const scaled = new Array(poly.length);
+          for (let k = 0; k < poly.length; k++) {
+            scaled[k] = [cx0 + (poly[k][0] - cx0) * fpScale, cy0 + (poly[k][1] - cy0) * fpScale];
+          }
+          poly = scaled;
+        }
+
+        const clipped = clipPolyToConvex(poly, clipPoly);
+        if (clipped.length < 3) continue;
+        const area = Math.abs(polySignedArea2D(clipped));
+        if (area < minDimMm * minDimMm * 0.45) continue;
+
+        const ring = polySignedArea2D(clipped) < 0 ? clipped.reverse() : clipped;
+
+        let cx = 0, cy = 0;
+        for (let k = 0; k < ring.length; k++) { cx += ring[k][0]; cy += ring[k][1]; }
+        cx /= ring.length; cy /= ring.length;
+
+        const phiC = -cy / topZ;
+        const vNorm = Math.abs(phiC) / phiSpan;
+        let vAtt = 1.0;
+        if (vNorm > 0.58) {
+          const tv = Math.max(0, (1.0 - vNorm) / 0.42);
+          vAtt = tv * tv * (3 - 2 * tv);
+        }
+        if (vAtt < 0.08) continue;
+
+        // Exact tangent & surface normal of the signet crown/shoulder at phiC!
+        const eps = 0.015;
+        const rM = evalOuterR(phiC - eps);
+        const rP = evalOuterR(phiC + eps);
+        const rC = evalOuterR(phiC);
+        const ty = Math.sin(phiC + eps) * rP - Math.sin(phiC - eps) * rM;
+        const tz = Math.cos(phiC + eps) * rP - Math.cos(phiC - eps) * rM;
+        const tLen = Math.max(1e-6, Math.hypot(ty, tz));
+        const eX = [1, 0, 0];
+        const eY = [0, ty / tLen, tz / tLen];
+        // eZ = eX x eY = (0, -eY[2], eY[1]) -> check at phiC=0: eY=(0,1,0) => eZ=(0,0,1)!
+        const eZ = [0, -eY[2], eY[1]];
+
+        const origX = cx;
+        const origY = Math.sin(phiC) * rC;
+        const origZ = Math.cos(phiC) * rC;
+
+        const groundDisp = sampleMm(cx, cy) * vAtt * amplitude * 0.85;
+        const bldgH = Math.max(0.22, b.heightM * hScaleMm * vAtt);
+        // Safe embedding depth inside the signet crown/shoulder (never pokes inner bore!)
+        const wallThickHere = rC - innerR;
+        const hBot = -Math.min(0.60, Math.max(0.25, wallThickHere - 0.55));
+        const hTop = groundDisp + bldgH;
+
+        // Local UV: u = x - cx along +X, v = -(y - cy) along +phi (eY), reversed to stay CCW in (u, v)!
+        const localUV = new Array(ring.length);
+        for (let k = 0; k < ring.length; k++) {
+          const pt = ring[ring.length - 1 - k];
+          localUV[k] = [pt[0] - cx, -(pt[1] - cy)];
+        }
+        const roofTris = triangulateSimpleCCW(localUV);
+        if (roofTris.length === 0) continue;
+
+        const hNorm = Math.min(1.0, b.heightM / maxH);
+        const roofCol = getReliefColor(0.55 + hNorm * 0.45, finish);
+        const wallCol = getReliefColor(0.32 + hNorm * 0.38, finish);
+
+        emitPrismInFrame(positions, colors, indices, localUV, roofTris, hBot, hTop, origX, origY, origZ, eX, eY, eZ, roofCol, wallCol);
+        renderedCount++;
+      }
+
+      if (renderedCount === 0 || indices.length === 0) return null;
       const geom = new THREE.BufferGeometry();
       geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
       geom.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
@@ -5601,9 +6083,20 @@
         jewelryGroup.add(new THREE.Mesh(band, silverMaterial));
       }
 
-      // In Overture 3D mode, attach crisp watertight vector building cubes/prisms directly onto the terrain plate!
-      if (state.demProvider === 'overture_3d' && Array.isArray(state.rawVectorBuildings) && state.rawVectorBuildings.length > 0 &&
-          model.type !== 'flowSignet' && model.type !== 'bandRing') {
+      // In Overture 3D mode, attach crisp watertight vector building cubes/prisms on ALL models (including curved rings!)
+      if (state.demProvider === 'overture_3d' && Array.isArray(state.rawVectorBuildings) && state.rawVectorBuildings.length > 0) {
+        if (model.type === 'bandRing') {
+          const innerR = state.ringDiameter * 0.5;
+          const bandW = Math.max(2.5, Math.min(10.0, state.ringWidth));
+          const bandT = Math.max(1.5, Math.min(3.0, state.ringThickness));
+          const bldgGeom = buildBandRingVectorBuildingsGeometry(innerR, bandW, bandT, sampleMm, state.amplitude, state.finish);
+          if (bldgGeom) jewelryGroup.add(new THREE.Mesh(bldgGeom, silverMaterial));
+        } else if (model.type === 'flowSignet') {
+          const innerR = state.ringDiameter * 0.5;
+          const baseT = Math.max(1.5, Math.min(3.0, state.ringThickness));
+          const bldgGeom = buildFlowSignetVectorBuildingsGeometry(innerR, model, baseT, state.shoulderWrapDeg, sampleMm, state.amplitude, state.finish);
+          if (bldgGeom) jewelryGroup.add(new THREE.Mesh(bldgGeom, silverMaterial));
+        } else {
         let surfZ = 0, backZ = -1.0, tAmp = state.amplitude, hZoneY = null;
         if (model.type === 'block') {
           const depth = Math.max(4.0, Math.min(7.5, state.blockDepth));
@@ -5638,6 +6131,7 @@
         const bldgGeom = buildVectorBuildingsGeometry(model, surfZ, backZ, sampleMm, tAmp, state.finish, hZoneY);
         if (bldgGeom) {
           jewelryGroup.add(new THREE.Mesh(bldgGeom, silverMaterial));
+        }
         }
       }
 
@@ -5976,6 +6470,13 @@
         ctx.beginPath();
         ctx.arc(cx, cy, Math.min(48, model.radius * 3.1), 0, Math.PI * 2);
         ctx.stroke();
+      } else if (model.type === 'roundedRect') {
+        const w = model.hw * 3.1;
+        const h = model.hh * 3.1;
+        const sc = Math.min(1, 48 / Math.max(w, h));
+        ctx.beginPath();
+        ctx.roundRect(cx - w * sc, cy - h * sc, w * 2 * sc, h * 2 * sc, model.cr * 3 * sc);
+        ctx.stroke();
       }
     }
 
@@ -6004,14 +6505,16 @@
     }
 
     function renderModelCatalog() {
-      const gridP = document.getElementById('grid-pendants');
-      const gridB = document.getElementById('grid-blocks');
-      const gridH = document.getElementById('grid-pierced');
-      const gridF = document.getElementById('grid-flow-signets');
-      const gridR = document.getElementById('grid-rings');
+      const gridP  = document.getElementById('grid-pendants');
+      const gridB  = document.getElementById('grid-blocks');
+      const gridH  = document.getElementById('grid-pierced');
+      const gridPl = document.getElementById('grid-plaques');
+      const gridF  = document.getElementById('grid-flow-signets');
+      const gridR  = document.getElementById('grid-rings');
       gridP.innerHTML = '';
       gridB.innerHTML = '';
       gridH.innerHTML = '';
+      gridPl.innerHTML = '';
       gridF.innerHTML = '';
       gridR.innerHTML = '';
 
@@ -6053,6 +6556,7 @@
         if (m.category === 'pendant') gridP.appendChild(btn);
         else if (m.category === 'block') gridB.appendChild(btn);
         else if (m.category === 'pierced') gridH.appendChild(btn);
+        else if (m.category === 'plaque') gridPl.appendChild(btn);
         else if (m.category === 'flowSignet') gridF.appendChild(btn);
         else gridR.appendChild(btn);
       }
@@ -6351,6 +6855,8 @@
 
       document.getElementById('rng-bldg-scale').value = state.buildingScale;
       document.getElementById('val-bldg-scale').textContent = `${state.buildingScale.toFixed(2)}×`;
+      document.getElementById('rng-bldg-footprint').value = state.buildingFootprintScale;
+      document.getElementById('val-bldg-footprint').textContent = `${state.buildingFootprintScale.toFixed(2)}×`;
       document.getElementById('rng-terrain-mix').value = state.terrainMix;
       document.getElementById('val-terrain-mix').textContent = `${state.terrainMix}%`;
       document.getElementById('rng-road-depth').value = state.roadDepth;
@@ -6510,6 +7016,7 @@
         finish: state.finish,
         demProvider: state.demProvider,
         buildingScale: state.buildingScale,
+        buildingFootprintScale: state.buildingFootprintScale,
         terrainMix: state.terrainMix,
         roadDepth: state.roadDepth,
         simplifyBoxes: state.simplifyBoxes,
@@ -6800,6 +7307,11 @@
       document.getElementById('val-bldg-scale').textContent = `${state.buildingScale.toFixed(2)}×`;
       scheduleRebuild();
     });
+    document.getElementById('rng-bldg-footprint').addEventListener('input', (e) => {
+      state.buildingFootprintScale = parseFloat(e.target.value);
+      document.getElementById('val-bldg-footprint').textContent = `${state.buildingFootprintScale.toFixed(2)}×`;
+      scheduleRebuild();
+    });
     document.getElementById('rng-terrain-mix').addEventListener('input', (e) => {
       state.terrainMix = parseInt(e.target.value, 10);
       document.getElementById('val-terrain-mix').textContent = `${state.terrainMix}%`;
@@ -6821,6 +7333,7 @@
     });
     document.getElementById('btn-reset-city').addEventListener('click', () => {
       state.buildingScale = 1.15;
+      state.buildingFootprintScale = 1.0;
       state.terrainMix = 30;
       state.roadDepth = 35;
       state.simplifyBoxes = true;
